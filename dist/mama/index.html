@@ -6,6 +6,7 @@
  <meta name="robots" content="noindex,nofollow,noarchive">
  <meta name="theme-color" content="#fff0f4">
  <title>郑妈妈的健康小伙伴 · 家庭专属测试版</title>
+ <link rel="stylesheet" href="./meditation-cover.css">
  <style>
  :root{color-scheme:light;font-family:system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;color:#563943;background:#fff8f8}
  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffdce7 0,transparent 65%),linear-gradient(180deg,#fff0f4,#fffaf7 360px)}
@@ -49,6 +50,24 @@
    </div>
    <div class="portrait"><img src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
   </header>
+  <section id="morning" class="panel morning" aria-labelledby="morningTitle">
+   <div class="morning-cover" aria-hidden="true">
+    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
+    <div class="morning-water"></div>
+   </div>
+   <div class="morning-details">
+    <div class="morning-heading">
+     <h2 id="morningTitle">海边的早晨</h2>
+     <span id="morningLength">5 分钟</span>
+    </div>
+    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
+    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
+    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
+    <p id="morningStatus" class="fine" role="status"></p>
+    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+   </div>
+  </section>
   <section id="consentPanel" class="panel">
    <h2>第一次聊天前，请看一下</h2>
    <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。登录家庭空间后，你说的话的识别文字会自动保存在家庭资料库，供家人查看和今后聊天参考；访客聊天不存档。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
@@ -62,14 +81,6 @@
    <p id="status" role="status">准备好时，点「开始聊天」</p>
    <audio id="remoteAudio" autoplay playsinline controls aria-label="听小伙伴的语音回复" style="width:100%;margin-top:10px"></audio>
    <p class="fine">小伙伴会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
-  </section>
-  <section id="morning" class="panel" aria-labelledby="morningTitle">
-   <h2 id="morningTitle">五分钟晨间冥想 · 一起去海边</h2>
-   <p class="muted">妈妈，坐舒服了，我们从三数到一，一起想想鲜花和溪水。觉得不舒服，随时可以停下来。</p>
-   <label><input id="morningTone" type="checkbox" style="width:22px;height:22px;vertical-align:middle"> 加一点轻柔的背景音（Theta 节律）</label>
-   <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
-   <p id="morningStatus" class="fine" role="status"></p>
-   <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
   </section>
   <section id="wordsSection" class="panel">
    <h2>刚才聊到了</h2>
