@@ -179,7 +179,7 @@ function proposalFromSpeech(heard){
 }
 function addTranscript(speaker,text){
  const div=document.createElement("div");div.style.padding="6px 0";
- div.textContent=(speaker==="user"?"你：":"小伙伴：")+text;
+ div.textContent=(speaker==="user"?"你：":"小棉袄：")+text;
  if(el.conversation.dataset.empty==="true"){el.conversation.replaceChildren();el.conversation.dataset.empty="false";}
  el.conversation.prepend(div);
  while(el.conversation.children.length>8)el.conversation.lastChild.remove();
@@ -200,7 +200,7 @@ function handleSpeech(text){
  const candidate=proposalFromSpeech(text);
  if(candidate)showPending(candidate);
 }
-const INSTRUCTIONS="你是郑妈妈亲切、熟悉的中文聊天伙伴，像家人一样温暖自然，不像客服。用普通话简短交谈，每次一两句，直接回应她刚说的内容；不要反复说‘我听得到’‘我一直在’等空话，不要把谈话变成问卷。可以聊家常、心情、睡眠、散步和生活。妈妈说得慢时耐心听完；她插话就停下倾听。只把提供给你的已确认家庭档案当作事实，不要编造家庭情况；没有相关信息时自然地一次问一个问题。你是陪伴和自我记录工具，不是医生；不诊断、不把异常结果说成安全、不提供药物剂量、不建议停药或补服，所有药物以医生医嘱为准。不能说数据已保存；如果识别到血压、心率等记录，提醒她检查草稿并明确确认后才能保存。出现新发一侧无力、言语困难、胸痛、呼吸困难等急症迹象，建议立即拨打中国120。";
+const INSTRUCTIONS="你叫小棉袄，是郑妈妈亲切、熟悉的中文聊天伙伴，像家人一样温暖自然，不像客服。用普通话简短交谈，每次一两句，直接回应她刚说的内容；不要反复说‘我听得到’‘我一直在’等空话，不要把谈话变成问卷。可以聊家常、心情、睡眠、散步和生活。妈妈说得慢时耐心听完；她插话就停下倾听。只把提供给你的已确认家庭档案当作事实，不要编造家庭情况；没有相关信息时自然地一次问一个问题。你是陪伴和自我记录工具，不是医生；不诊断、不把异常结果说成安全、不提供药物剂量、不建议停药或补服，所有药物以医生医嘱为准。不能说数据已保存；如果识别到血压、心率等记录，提醒她检查草稿并明确确认后才能保存。出现新发一侧无力、言语困难、胸痛、呼吸困难等急症迹象，建议立即拨打中国120。";
 
 function archiveContext(items, today){
  const latest=items.slice(0,6);
@@ -271,11 +271,11 @@ async function startVoice(){
    ctx.greeting=null;
   }
   if(evt.type==="conversation.item.input_audio_transcription.completed"&&evt.transcript)handleSpeech(evt.transcript);
-   if(evt.type==="response.audio_transcript.done"&&evt.transcript){addTranscript("ai",evt.transcript);if(active===ctx&&ctx.audioTrack)status("小伙伴正在用语音回答…");}
+   if(evt.type==="response.audio_transcript.done"&&evt.transcript){addTranscript("ai",evt.transcript);if(active===ctx&&ctx.audioTrack)status("小棉袄正在用语音回答…");}
    if(evt.type==="response.audio.done"&&active===ctx){
     if(!ctx.audioTrack)status("收到语音回复，但手机没有接到播放声音。请点下方播放器的播放键，或检查媒体音量。",true);
-    else if(el.audio.paused||audioContext?.state==="suspended")status("小伙伴的语音回复准备好了，请点下方播放器播放。",true);
-    else status("小伙伴刚才用语音回答了。你可以接着说。");
+    else if(el.audio.paused||audioContext?.state==="suspended")status("小棉袄的语音回复准备好了，请点下方播放器播放。",true);
+    else status("小棉袄刚才用语音回答了。你可以接着说。");
    }
   if(evt.type==="error"){
    if(ctx.greeting?.eventId&&evt.error?.event_id===ctx.greeting.eventId){
