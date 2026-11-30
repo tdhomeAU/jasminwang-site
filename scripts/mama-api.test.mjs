@@ -101,6 +101,38 @@ test("records cannot be accessed without authenticated signed cookie",async()=>{
  assert.equal(response.status,401);
 });
 
+test("daily water amounts and feeling ratings require explicit confirmation and valid values",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{password:env.MAMA_MOTHER_PASSWORD},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const save=body=>invoke("records","POST",body,env,cookie);
+ for(const body of [
+  {kind:"water",millilitres:250},
+  {kind:"water",millilitres:0,confirmed:true},
+  {kind:"water",millilitres:"250",confirmed:true},
+  {kind:"feeling",rating:2,text:"还可以"},
+  {kind:"feeling",rating:4,text:"未知",confirmed:true},
+ ]){
+  assert.equal((await save(body)).status,422);
+ }
+ const requestId="12345678-9012-3456-7890-123456789012";
+ const water=await save({kind:"water",millilitres:250,confirmed:true,requestId});
+ assert.equal(water.status,201);
+ const {record}=await water.json();
+ assert.equal(record.id,"water-"+requestId);
+ assert.equal(record.content.millilitres,250);
+ const feeling=await save({kind:"feeling",rating:2,text:"还可以",confirmed:true});
+ assert.equal(feeling.status,201);
+ assert.equal((await feeling.json()).record.content.rating,2);
+ assert.equal((await invoke("records?view=trends")).status,401);
+ const guest=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const guestCookie=guest.headers.get("Set-Cookie").split(";")[0];
+ assert.equal((await invoke("records?view=trends","GET",undefined,env,guestCookie)).status,403);
+ const trends=await invoke("records?view=trends","GET",undefined,env,cookie);
+ assert.equal(trends.status,200);
+ assert.deepEqual((await trends.json()).days,[]);
+});
+
 test("realtime model access cannot be used anonymously",async()=>{
  const response=await invoke("sdp","POST",{fake:true});
  assert.equal(response.status,401);

@@ -104,6 +104,14 @@ function validateRecord(body){
  const text=body.text.trim();
  if(!text||text.length>1000)return null;
  const payload={text,confirmed:true,source:"self_report",notes:"非医学诊断；未经医护核实"};
+ if(body.kind==="water"&&body.millilitres!==undefined){
+  if(!Number.isInteger(body.millilitres)||body.millilitres<1||body.millilitres>5000)return null;
+  payload.millilitres=body.millilitres;
+ }
+ if(body.kind==="feeling"&&body.rating!==undefined){
+  if(!Number.isInteger(body.rating)||body.rating<1||body.rating>3||body.confirmed!==true)return null;
+  payload.rating=body.rating;
+ }
  if(body.kind==="vitals"){
   const sys=Number(body.systolic),dia=Number(body.diastolic);
   if(!Number.isInteger(sys)||!Number.isInteger(dia)||sys<30||sys>350||dia<20||dia>250)return null;
@@ -121,12 +129,39 @@ function validateRecord(body){
  }
  return payload;
 }
+async function recordTrends(db,timestamp){
+ const {results}=await db.prepare(`
+   WITH recent AS (
+     SELECT id, created_at, kind, date(created_at, '+8 hours') AS day,
+       CASE WHEN kind = 'water' AND json_type(content, '$.millilitres') = 'integer'
+         THEN json_extract(content, '$.millilitres') END AS amount,
+       CASE WHEN kind = 'feeling' AND json_type(content, '$.rating') = 'integer'
+         THEN json_extract(content, '$.rating') END AS rating
+     FROM mama_health_records
+     WHERE created_at >= ? AND created_at < ?
+       AND kind IN ('water','meditation','medication_taken','medication_missed','feeling')
+   ), ratings AS (
+     SELECT day, rating, ROW_NUMBER() OVER (PARTITION BY day ORDER BY created_at DESC, id DESC) AS position
+     FROM recent WHERE rating BETWEEN 1 AND 3
+   )
+   SELECT recent.day, SUM(amount) AS water,
+     SUM(CASE WHEN kind = 'meditation' THEN 1 END) AS meditation,
+     SUM(CASE WHEN kind = 'medication_taken' THEN 1 WHEN kind = 'medication_missed' THEN 0 END) AS medication,
+     SUM(CASE WHEN kind = 'medication_missed' THEN 1 END) AS missed,
+     MAX(ratings.rating) AS feeling
+   FROM recent LEFT JOIN ratings ON ratings.day = recent.day AND ratings.position = 1
+   GROUP BY recent.day ORDER BY recent.day
+ `).bind(beijingDayStart(timestamp-6*86400000),beijingDayStart(timestamp+86400000)).all();
+ return json({day:beijingDay(timestamp),days:results||[]});
+}
 async function recordRecords({request,env},method,role){
  if(!env.MAMA_DB)return json({error:"健康数据存储尚未配置"},503);
- if(role!=="member")return json({error:"家庭记录需要家庭口令验证"},403);
+ if(role!=="member")return json({error:"请用家庭专属链接打开记录"},403);
  if(method==="GET"){
   try{
-   if(new URL(request.url).searchParams.get("view")==="today"){
+   const view=new URL(request.url).searchParams.get("view");
+   if(view==="trends")return await recordTrends(env.MAMA_DB,Date.now());
+   if(view==="today"){
     const rows=await env.MAMA_DB.prepare(`
       SELECT kind, CASE
         WHEN kind NOT IN ('water','meditation') THEN NULL
@@ -138,6 +173,7 @@ async function recordRecords({request,env},method,role){
       END AS slot, MAX(created_at) AS created_at
       FROM mama_health_records
       WHERE created_at >= ? AND kind IN ('water','meditation','medication_taken','daily_note')
+        AND (kind <> 'water' OR json_type(content, '$.millilitres') IS NULL)
       GROUP BY kind, slot`).bind(beijingDayStart(Date.now())).all();
     const latest={}, habits={water:{},meditation:{}};
     for(const row of rows.results||[]){
@@ -152,7 +188,9 @@ async function recordRecords({request,env},method,role){
  }
  if(method!=="POST"||role!=="member")return json({error:"此账号没有记录权限"},403);
  let body;try{body=await getBody(request);}catch{return json({error:"记录格式无效"},400);}
- const habit=Object.hasOwn(DAILY_CHECK_INS,body?.kind);
+ const measuredWater=body?.kind==="water"&&body.millilitres!==undefined;
+ const habit=Object.hasOwn(DAILY_CHECK_INS,body?.kind)&&!measuredWater;
+ if(measuredWater)body={...body,text:"自述饮水 "+body.millilitres+" 毫升。"};
  if(habit){
   if(!Object.hasOwn(SLOT_LABELS,body.slot))return json({error:"请选择上午或晚上"},422);
   body={...body,text:SLOT_LABELS[body.slot]+" · "+DAILY_CHECK_INS[body.kind]};
@@ -194,8 +232,13 @@ async function recordRecords({request,env},method,role){
    `).bind(id,body.kind,JSON.stringify(payload),new Date(occurredAt).toISOString(),previousId,body.slot).run();
    return json({ok:true});
   }
-  const id=crypto.randomUUID();
-  await env.MAMA_DB.prepare("INSERT INTO mama_health_records(id,kind,content,created_at) VALUES (?,?,?,?)").bind(id,body.kind,JSON.stringify(payload),now).run();
+  if(body.requestId!==undefined&&(typeof body.requestId!=="string"||
+   !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(body.requestId))){
+   return json({error:"记录编号无效"},422);
+  }
+  const id=body.requestId?body.kind+"-"+body.requestId:crypto.randomUUID();
+  const result=await env.MAMA_DB.prepare("INSERT INTO mama_health_records(id,kind,content,created_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING").bind(id,body.kind,JSON.stringify(payload),now).run();
+  if(result.meta?.changes===0)return json({ok:true});
   return json({ok:true,record:{id,kind:body.kind,content:payload,created_at:now}},201);
  }catch{return json({error:"保存失败，请重试"},503);}
 }
@@ -211,7 +254,7 @@ async function ensureChatArchiveSchema(env){
 }
 async function recordChatArchive({request,env},method,role){
  if(!env.MAMA_DB)return json({error:"聊天资料库尚未配置"},503);
- if(role!=="member")return json({error:"聊天归档需要家庭口令验证",archive:false},403);
+ if(role!=="member")return json({error:"请用家庭专属链接打开聊天记录",archive:false},403);
  try{await ensureChatArchiveSchema(env);}catch{return json({error:"聊天资料库尚未就绪，请稍后重试"},503);}
  if(method==="GET"){
   try{

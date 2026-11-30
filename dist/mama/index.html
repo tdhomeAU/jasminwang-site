@@ -6,27 +6,12 @@
  <meta name="robots" content="noindex,nofollow,noarchive">
  <meta name="theme-color" content="#fff0f4">
  <title>郑妈妈的小棉袄 · 家庭专属测试版</title>
+ <link rel="stylesheet" href="./dashboard.css">
  <link rel="stylesheet" href="./meditation-cover.css">
  <style>
  :root{color-scheme:light;font-family:system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;color:#563943;background:#fff8f8}
  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffdce7 0,transparent 65%),linear-gradient(180deg,#fff0f4,#fffaf7 360px)}
  .shell{max-width:750px;margin:auto;padding:18px 16px 64px}
- .hero{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 4px 4px}
- .hero h1{font-size:clamp(25px,6vw,38px);line-height:1.25;margin:4px 0;color:#87445c}
- .hero p{line-height:1.5;font-size:17px;color:#805e69;margin:4px 0}
- .portrait{flex:0 0 clamp(50px,14vw,84px);aspect-ratio:1;overflow:hidden;border-radius:50%;border:3px solid #fff5f7}
- .portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 24%}
- .today-date{display:block;color:#73384e;font-variant-numeric:tabular-nums}
- .today-weekday{font-size:clamp(40px,11vw,62px);font-weight:740;line-height:1.13;display:block}
- .today-date-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:5px;font-size:19px}
- #todayEnglish{color:#79505f;font-size:16px}
- #dailyTitle{margin:21px 0 4px;font-size:24px;color:#563943}
- .task-list{list-style:none;margin:0;padding:0}
- .task-list li{padding:14px 0;border-bottom:1px solid #f3dfe4}
- .task-title{font-size:19px;margin:0;color:#67364b}
- .task-progress{margin:4px 0 8px;color:#536257;line-height:1.55}
- .task-link{display:inline-flex;align-items:center;min-height:44px;color:#84405b;font-size:17px;font-weight:690;text-underline-offset:4px}
- #voicePanel,#privateArea{scroll-margin-top:14px}
  .panel{background:#fffdfd;border:1px solid #f4dce3;border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 7px 22px #884b5d0d}
  h2{font-size:21px;margin:0 0 12px}h3{font-size:18px;margin:0 0 10px}
  .muted{color:#596d62;line-height:1.75;font-size:16px}.fine{color:#607268;font-size:13px;line-height:1.6}
@@ -36,73 +21,43 @@
  button.primary{background:#bd5578;color:white}button.secondary{background:#fff0f3}
  button:disabled{opacity:.45;cursor:not-allowed}.wide{width:100%}
  input,textarea{font:inherit;font-size:18px;line-height:1.5;border-radius:12px;padding:12px;width:100%;border:1px solid #b8d0c0;background:white}
- label{display:block;margin:12px 0 6px;font-weight:600}.login{max-width:490px;margin:8px auto}
+ label{display:block;margin:12px 0 6px;font-weight:600}
  .mic{width:174px;height:174px;border-radius:50%;background:linear-gradient(145deg,#df7896,#b9476d);color:white;display:block;margin:18px auto;font-size:24px;border:8px solid #ffe2eb;box-shadow:0 11px 30px #b958783b}
  .mic[aria-busy=true]{background:#bd7890;border-color:#ffedf2}
  #status{text-align:center;font-size:18px;min-height:28px;margin:0}
- .pill{display:inline-flex;border-radius:22px;background:#ffe8ef;color:#87445c;padding:7px 12px;font-size:14px}
- .callout{background:#fff8ec;border:1px solid #f2e4c5;border-radius:14px;padding:13px;font-size:15px;line-height:1.75;color:#695235}
  .record{border-top:1px solid #eef2ee;padding:13px 0;line-height:1.6}.record:first-child{border-top:none}
  .record small{color:#687a6f;display:block}.pending{background:#fff8e7;border:2px solid #e2c88a;border-radius:16px;padding:17px}
  .transcript{border-radius:12px;background:#f7faf8;padding:15px;min-height:55px;line-height:1.8;word-wrap:break-word}
  .error{color:#a12b2b}.success{color:#28734f}.navline{display:flex;justify-content:space-between;align-items:center;gap:10px}
  [hidden]{display:none!important}
  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
- @media(max-width:380px){.shell{padding-inline:12px}.hero p{font-size:16px}}
+ @media(max-width:380px){.shell{padding-inline:12px}}
  </style>
 </head>
 <body>
  <main class="shell">
   <header class="hero">
-   <div class="hero-copy">
-    <h1>🌷 郑妈妈的小棉袄</h1>
-    <p id="dailyWelcome">欢迎回来，郑妈妈。</p>
-   </div>
    <div class="portrait"><img src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
+   <div class="hero-copy">
+    <h1 id="dailyWelcome">欢迎回来，郑妈妈。</h1>
+    <p>愿你今天有好心情。小棉袄陪着你。</p>
+    <time id="todayDate" class="today-date">
+     <span id="todayChinese"></span> <strong id="todayWeekday"></strong>
+     <span id="todayEnglish" lang="en"></span>
+    </time>
+   </div>
   </header>
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
-   <time id="todayDate" class="today-date">
-    <span id="todayWeekday" class="today-weekday">今天</span>
-    <span class="today-date-line"><span id="todayChinese"></span><span id="todayEnglish" lang="en"></span></span>
-   </time>
-   <h2 id="dailyTitle">今天的任务</h2>
-   <ol class="task-list">
-    <li>
-     <h3 class="task-title">听冥想</h3>
-     <p id="dailyMeditation" class="task-progress">上午、晚上各一次</p>
-     <a class="task-link" href="#morning" data-jump>去听冥想 ↓</a>
-     <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>同步今天的冥想打卡</button>
-    </li>
-    <li>
-     <h3 class="task-title">记喝水</h3>
-     <p id="dailyWater" class="task-progress">上午、晚上各记一次</p>
-     <button id="recordWater" class="secondary wide" type="button" disabled>记下喝过水</button>
-     <p id="dailyWaterStatus" class="fine" role="status"></p>
-    </li>
-    <li>
-     <h3 class="task-title">记服药</h3>
-     <p id="dailyMedication" class="task-progress">按医生的安排服药。</p>
-     <button id="recordMedication" class="secondary wide" type="button" hidden>记下这次服药</button>
-    </li>
-    <li>
-     <h3 class="task-title">聊聊今天</h3>
-     <a class="task-link" href="#voicePanel" data-jump>去跟小棉袄聊天 ↓</a>
-    </li>
-   </ol>
-   <a id="openFamilyLibrary" class="task-link" href="#privateArea" data-jump hidden>查看家庭资料库</a>
-   <p id="familyLinkNotice" class="fine" role="status" hidden></p>
-   <p id="dailyStatus" class="fine" role="status"></p>
-   <div id="dailyControls" hidden>
-    <button id="writeDailyNote" class="secondary wide" type="button">记一下今天的情况</button>
-    <form id="dailyNoteForm" hidden>
-     <label for="dailyNoteText">今天的情况</label>
-     <textarea id="dailyNoteText" rows="4" maxlength="1000" required placeholder="可以记下睡眠、胃口、心情，或今天做过的康复练习。"></textarea>
-     <p id="dailyNoteSource" class="fine">请先核对内容，再保存到家庭资料库。</p>
-     <div class="row"><button id="saveDailyNote" class="primary grow" type="submit">确认并保存</button><button id="discardDailyNote" class="secondary grow" type="button">关闭</button></div>
-    </form>
+   <h2 id="dailyTitle">今天的清单</h2>
+   <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
+    <button id="meditationTask" class="task" type="button" role="tab" aria-controls="morning" aria-selected="true"><span class="task-title">冥想</span><span id="dailyMeditation">0 / 2 次</span></button>
+    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="false" tabindex="-1"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
+    <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
+    <button id="chatTask" class="task" type="button" role="tab" aria-controls="chatPanel" aria-selected="false" tabindex="-1"><span class="task-title">聊天</span><span id="dailyChat">聊聊今天</span></button>
    </div>
+   <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
-  <section id="morning" class="panel morning" aria-labelledby="morningTitle">
+  <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
    <div class="morning-cover" aria-hidden="true">
     <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
     <div class="morning-water"></div>
@@ -117,6 +72,7 @@
     <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
     <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
     <p id="morningStatus" class="fine" role="status"></p>
+    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
     <div id="morningCelebration" class="morning-celebration" hidden>
      <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
      <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
@@ -125,6 +81,34 @@
     <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
    </div>
   </section>
+  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask" hidden>
+   <h2>今天喝了多少水？</h2>
+   <p class="tally"><strong id="waterTotal">还没记录</strong><span>家庭参考目标 · 2 升</span></p>
+   <progress id="waterProgress" max="2000" value="0" aria-label="已记录水量与家庭参考目标"></progress>
+   <p class="fine">如果医生给了饮水量或限水要求，按医生说的来。</p>
+   <form id="waterForm" class="entry-form">
+    <label for="waterAmount">这次喝了多少毫升？</label>
+    <div class="entry-row">
+     <input type="number" id="waterAmount" inputmode="numeric" min="1" max="5000" step="1" required>
+     <button class="primary" type="submit">记下这杯</button>
+    </div>
+   </form>
+   <p id="waterStatus" class="entry-status" role="status"></p>
+  </section>
+  <section id="medicationPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="medicationTask" hidden>
+   <h2>记下这次服药</h2>
+   <p class="muted">照医生的安排服药，按实际情况记录。</p>
+   <p class="muted" id="medicationAccess">用家人发给你的专属链接打开后，可以记服药。</p>
+   <form id="medicationForm" class="entry-form" hidden>
+    <label for="medicationState">这次的情况</label>
+    <select id="medicationState"><option value="medication_taken">已服药</option><option value="medication_missed">没服药</option></select>
+    <label for="medicationDetails">药名或备注（选填）</label>
+    <textarea id="medicationDetails" rows="2" maxlength="800"></textarea>
+    <button class="primary wide" type="submit">确认记录</button>
+   </form>
+   <p id="medicationStatus" class="entry-status" role="status"></p>
+  </section>
+  <div id="chatPanel" role="tabpanel" aria-labelledby="chatTask" hidden>
   <section id="consentPanel" class="panel">
    <h2>第一次聊天前，请看一下</h2>
    <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。登录家庭空间后，你说的话的识别文字会自动保存在家庭资料库，供家人查看和今后聊天参考；访客聊天不存档。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
@@ -150,54 +134,48 @@
   </section>
   <section id="wordsSection" class="panel">
    <h2>刚才聊到了</h2>
-   <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">最近的对话文字会显示在这里；刷新页面后清空。</div>
+   <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">接通后，这一通聊天的文字会显示在这里。</div>
   </section>
   <div id="privateArea" hidden>
-   <div class="navline"><span id="roleText" class="pill">家庭共享空间</span><button id="logout" class="secondary" type="button">退出家庭日记</button></div>
-   <section class="panel" id="documentUploadPanel">
-    <h2>医院文件</h2>
-    <p class="fine">Google Drive 还没有接入这个测试页，暂时不能在这里上传或让 AI 读取医院文件。请先不要把真实病历放到测试环境；接入完成后，我会把上传入口放在这里。</p>
-   </section>
    <section class="panel" id="chatArchivePanel">
-    <div class="navline"><h2>妈妈说过的话</h2><button id="refreshArchive" class="secondary" type="button">刷新</button></div>
-    <p class="fine">家庭成员登录后，语音识别出的妈妈原话会自动归档，并标注时间。不会保存录音或 AI 回复；识别可能有误，可以删除不准确的内容。</p>
+    <h2>以前聊过的话</h2>
+    <p class="fine">妈妈说的话会自动保存成文字。识别可能有误，可以删掉不准确的内容。</p>
     <div id="chatArchiveItems" class="muted">还没有聊天归档。</div>
    </section>
-   <section class="panel">
-    <div class="navline"><h2>已确认的健康记录</h2><button id="refresh" class="secondary" type="button">刷新</button></div>
-    <p class="fine">所有数字和用药记录均为本人报告，必须以实际测量和医生医嘱为准。</p>
+   <details class="panel">
+    <summary>已确认的健康记录</summary>
     <div id="records" class="muted">还没有记录。</div>
-   </section>
-   <section class="panel" id="profilePanel">
-    <h2>郑妈妈的小档案</h2>
-    <p class="fine">只添加家人确认过的生活经历、聊天偏好和家庭信息。保存前会再次确认；已确认内容会在家庭成员开始语音时提供给 AI。请继续只用虚构内容测试。</p>
-    <form id="memoryForm">
-     <label for="memoryKind">档案类别</label>
-     <select id="memoryKind" style="font:inherit;padding:12px;width:100%;border-radius:12px">
-      <option value="preference">聊天偏好</option><option value="life_story">生活经历</option><option value="family_context">家庭信息</option>
+    <form id="manualForm" class="entry-form">
+     <label for="kind">补记一条</label>
+     <select id="kind">
+      <option value="feeling">今天的感受</option><option value="medication_draft">用药清单（待医生核对）</option><option value="lipids">血脂检验报告（待核对）</option>
      </select>
-     <label for="memoryText">要记住的内容</label>
-     <textarea id="memoryText" rows="3" maxlength="800" placeholder="例如：喜欢聊花草；请一次只问一个问题（虚构测试内容）"></textarea>
-     <p id="memoryPreview" class="callout" hidden></p>
-     <div class="row"><button id="memorySave" class="primary grow" type="submit">检查并确认保存</button><button id="memoryCancel" class="secondary grow" type="button" hidden>取消</button></div>
+     <label for="manualText">要记下什么？</label>
+     <textarea id="manualText" rows="2" maxlength="1000" required></textarea>
+     <button type="submit" class="secondary wide">先核对，再保存</button>
     </form>
-    <div id="memoryItems" class="muted" style="margin-top:12px">正在读取档案…</div>
-   </section>
-   <section class="panel" id="manualPanel">
-    <details><summary style="font-size:18px;font-weight:650;cursor:pointer">语音不方便时，也可以手动记一条</summary>
-     <form id="manualForm" style="margin-top:12px">
-      <label for="kind">记录类别</label>
-      <select id="kind" style="font:inherit;padding:12px;width:100%;border-radius:12px">
-       <option value="feeling">今天的感受</option><option value="medication_draft">用药清单（待医生核对）</option>
-       <option value="medication_taken">自报已服药</option><option value="medication_missed">自报漏服或未服药</option>
-       <option value="lipids">血脂检验报告（待核对）</option>
-      </select>
-      <label for="manualText">说说要记录什么</label><textarea id="manualText" rows="3" maxlength="1000" placeholder="只记录事实和实际服药情况"></textarea>
-      <button type="submit" class="primary wide" style="margin-top:12px">先核对，再保存</button>
-     </form>
-    </details>
-   </section>
+   </details>
+   <button id="logout" class="secondary" type="button">退出家庭模式</button>
   </div>
+  </div>
+  <section id="trendsPanel" class="panel" aria-labelledby="trendsTitle">
+   <div class="trend-heading">
+    <h2 id="trendsTitle">这一周的变化</h2>
+    <label class="trend-date">查看哪一天 <select id="trendDay" aria-label="查看哪一天的记录"></select></label>
+   </div>
+   <form id="feelingForm" class="entry-form feeling-form" hidden>
+    <label for="feelingScore">郑妈妈，今天身体感觉怎样？</label>
+    <div class="entry-row">
+     <select id="feelingScore" required>
+      <option value="">选一下今天的感受</option><option value="1">不太舒服</option><option value="2">还可以</option><option value="3">挺舒服</option>
+     </select>
+     <button class="primary" type="submit">记下感受</button>
+    </div>
+    <p id="feelingStatus" class="entry-status" role="status"></p>
+   </form>
+   <p id="trendStatus" class="fine" role="status" hidden></p>
+   <div id="trendCharts" class="trend-grid" aria-live="polite"></div>
+  </section>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
  <script type="module" src="./app.js"></script>

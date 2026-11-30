@@ -1,9 +1,9 @@
-import { habitSlots, morningTime, setupMorningMeditation } from "./morning.js";
+import { morningTime, setupMorningMeditation } from "./morning.js";
+import { setupDashboard } from "./dashboard.js";
 const $=id=>document.getElementById(id);
-const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),manual:$("manualPanel"),consent:$("consent"),memoryItems:$("memoryItems"),memoryForm:$("memoryForm"),memoryText:$("memoryText"),memoryKind:$("memoryKind"),memoryPreview:$("memoryPreview"),memorySave:$("memorySave"),memoryCancel:$("memoryCancel"),chatArchiveItems:$("chatArchiveItems")};
-let role=null,active=null,pending=null,memoryDraft=null,saving=false,audioContext=null;
+const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),consent:$("consent"),chatArchiveItems:$("chatArchiveItems")};
+let role=null,active=null,pending=null,saving=false,audioContext=null;
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
-const localClock=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const greetedDayKey="mama_voice_greeted_day";
@@ -60,28 +60,22 @@ async function init(){
 function showPrivate(){
  role="member";
  el.private.hidden=false;
- $("dailyControls").hidden=false;
- $("recordMedication").hidden=false;
- $("openFamilyLibrary").hidden=false;
  $("chatMemoryStatus").hidden=false;
+ dashboard.enableFamily();
  refresh();
- refreshMemory();
  refreshArchive();
- refreshAndSyncDaily();
 }
 $("logout").addEventListener("click",async()=>{
  stopVoice();
  await api("auth","POST",{action:"logout"}).catch(()=>{});
  location.reload();
 });
-$("refresh").addEventListener("click",refresh);
-$("refreshArchive")?.addEventListener("click",refreshArchive);
 async function refreshArchive(){
  if(!el.chatArchiveItems)return;
  try{
   const data=await api("archive");el.chatArchiveItems.replaceChildren();
   $("chatMemoryStatus").textContent="家庭资料库已连接。聊天文字会保存，下次聊天可以接着聊。";
-  if(!data.items?.length){el.chatArchiveItems.textContent="还没有聊天归档。登录后妈妈说的话会自动存到这里。";return;}
+  if(!data.items?.length){el.chatArchiveItems.textContent="还没有聊天记录。";return;}
   data.items.forEach(item=>{
    const card=document.createElement("article");card.className="record";
    const stamp=document.createElement("small");stamp.textContent=tz.format(new Date(item.created_at))+"（北京时间） · 妈妈口述（语音识别文字）";
@@ -91,41 +85,10 @@ async function refreshArchive(){
    card.append(stamp,content,remove);el.chatArchiveItems.append(card);
   });
  }catch(error){
-  $("chatMemoryStatus").textContent="暂时打不开聊天记录，稍后可以在家庭资料库刷新。";
+  $("chatMemoryStatus").textContent="暂时打不开聊天记录，请稍后再试。";
   el.chatArchiveItems.textContent=error.message;
  }
 }
-const memoryLabels={preference:"聊天偏好",life_story:"生活经历",family_context:"家庭信息"};
-async function refreshMemory(){
- if(!el.memoryItems)return;
- try{
-  const data=await api("memory");el.memoryItems.replaceChildren();
-  if(!data.items?.length){el.memoryItems.textContent="还没有已确认的陪伴档案。";return;}
-  data.items.forEach(item=>{
-   const card=document.createElement("article");card.className="record";
-   const label=document.createElement("strong");label.textContent=memoryLabels[item.kind]||"家庭档案";
-   const content=document.createElement("div");content.textContent=item.content;
-   const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="删除这条";remove.setAttribute("aria-label","删除这条已确认档案");
-   remove.addEventListener("click",async()=>{if(!confirm("删除这条家庭确认的档案吗？"))return;try{await api("memory","DELETE",{id:item.id});await refreshMemory();status("已删除这条档案。");}catch(error){status("删除失败："+error.message,true);}});
-   card.append(label,content,remove);el.memoryItems.append(card);
-  });
- }catch(error){el.memoryItems.textContent=error.message;}
-}
-function cancelMemoryDraft(){memoryDraft=null;el.memoryPreview.hidden=true;el.memoryCancel.hidden=true;el.memorySave.textContent="检查并确认保存";}
-el.memoryForm?.addEventListener("submit",async event=>{
- event.preventDefault();
- if(!memoryDraft){
-  const content=el.memoryText.value.trim();if(!content)return;
-  memoryDraft={kind:el.memoryKind.value,content};
-  el.memoryPreview.textContent="请核对这条内容：［"+(memoryLabels[memoryDraft.kind]||"家庭档案")+"］"+content+"。确认后它会保存在家庭档案中，并在家庭成员发起语音聊天时提供给 AI。";
-  el.memoryPreview.hidden=false;el.memoryCancel.hidden=false;el.memorySave.textContent="确认并保存这条档案";return;
- }
- el.memorySave.disabled=true;
- try{await api("memory","POST",{...memoryDraft,confirmed:true});el.memoryText.value="";cancelMemoryDraft();await refreshMemory();status("已保存这条家庭确认的档案。");}
- catch(error){status("档案没有保存："+error.message,true);}
- finally{el.memorySave.disabled=false;}
-});
-el.memoryCancel?.addEventListener("click",cancelMemoryDraft);
 function titleFor(record){
  const c=record.content||{};
  if(record.kind==="vitals")return `血压 ${c.systolic}/${c.diastolic} mmHg${c.pulse?"，心率 "+c.pulse+" 次/分":""}`;
@@ -135,163 +98,10 @@ function titleFor(record){
  if(record.kind==="glucose")return `血糖 ${c.value} mmol/L`;
  if(record.kind==="lipids")return "血脂化验情况";
  if(record.kind==="daily_note")return "当天情况 · 自述";
- if(record.kind==="water")return "本人报告：今天喝过水";
+ if(record.kind==="water")return "本人报告：饮水";
  if(record.kind==="meditation")return "冥想打卡";
  return "今天的感受";
 }
-
-const dailyStatus=$("dailyStatus"), dailyNoteForm=$("dailyNoteForm"), dailyNoteText=$("dailyNoteText");
-const waterButton=$("recordWater"), meditationRetry=$("retryMeditationCheckIn"), dailyMeditation=$("dailyMeditation");
-let dailyReadVersion=0, dailyFetchedWindow="", waterSaving=false, meditationSyncing=false, dailyNoteSaving=false;
-const periods=Object.keys(habitSlots);
-const windowKey=({day,slot})=>day+"-"+slot;
-const waterStorageKey="mama_water_checkins_v1_";
-const localWater={};
-let todayHabits={day:"",water:{},meditation:{}};
-function waterTime(day,slot){
- if(localWater[slot]?.day===day)return localWater[slot].timestamp;
- try{
-  const timestamp=Number(localStorage.getItem(waterStorageKey+slot));
-  if(timestamp>0&&morningTime(new Date(timestamp)).day===day)return timestamp;
- }catch{}
- return 0;
-}
-function drawDailyTasks(time=morningTime()){
- const {day,slot}=time;
- const water=period=>Boolean((todayHabits.day===day&&todayHabits.water[period])||waterTime(day,period));
- const heard=period=>Boolean((todayHabits.day===day&&todayHabits.meditation[period])||meditation.hasCheckIn(day,period));
- $("dailyWater").textContent=periods.map(period=>habitSlots[period]+(water(period)?"已记录":"待记录")).join(" · ");
- dailyMeditation.textContent=periods.map(period=>habitSlots[period]+(heard(period)?"已打卡":"待打卡")).join(" · ");
- waterButton.textContent=!slot?"记下喝过水":water(slot)?"✓ "+habitSlots[slot]+"已记录":"记下"+habitSlots[slot]+"喝过水";
- waterButton.disabled=waterSaving||!slot||water(slot);
- const note=$("dailyWaterStatus");
- if(!slot&&note.textContent==="")note.textContent="记录时间是北京时间早上 5 点到中午 12 点前、晚上 6 点到午夜前。";
- if(slot&&note.textContent.startsWith("记录时间是"))note.textContent="";
-}
-
-async function refreshDaily(){
- const version=++dailyReadVersion;
- const time=morningTime(), {day,slot}=time;
- dailyFetchedWindow=windowKey(time);
- drawDailyTasks(time);
- try{
-  const {latest,habits}=await api("records?view=today");
-  if(version!==dailyReadVersion)return null;
-  todayHabits={day,...habits};
-  meditation.setCloudCheckIns(day,habits.meditation);
-  drawDailyTasks();
-  meditationRetry.hidden=periods.every(period=>habits.meditation[period]||!meditation.hasCheckIn(day,period));
-  $("dailyMedication").textContent=latest.medication_taken?
-   "最近一次服药自述记于 "+localClock.format(new Date(latest.medication_taken))+"。":
-   "今天还没有服药自述。每次可单独记录。";
-  $("writeDailyNote").textContent=latest.daily_note?"再记一条今天的情况":"记一下今天的情况";
-  return habits;
- }catch{
-  if(version===dailyReadVersion){
-   dailyStatus.textContent="暂时读不到家庭资料库，本机打卡仍可使用。";
-  }
-  return null;
- }
-}
-async function syncMeditation(day,slot){
- if(role!=="member"||meditationSyncing||day!==morningTime().day||!meditation.hasCheckIn(day,slot))return;
- meditationSyncing=true;
- meditationRetry.disabled=true;
- try{
-  await api("records","POST",{kind:"meditation",confirmed:true,day,slot});
-  await Promise.all([refreshDaily(),refresh()]);
- }catch{
-  dailyStatus.textContent=habitSlots[slot]+"的冥想已打卡，等网络恢复后可以同步。";
-  meditationRetry.hidden=false;
- }finally{
-  meditationSyncing=false;
-  meditationRetry.disabled=false;
- }
-}
-async function refreshAndSyncDaily(){
- if(role!=="member")return;
- const day=morningTime().day;
- const habits=await refreshDaily();
- if(!habits)return;
- for(const slot of periods){
-  if(!habits.meditation[slot]&&meditation.hasCheckIn(day,slot))await syncMeditation(day,slot);
-  if(!habits.water[slot]&&waterTime(day,slot))await syncWater(day,slot);
- }
-}
-function jumpTo(target){
- target.scrollIntoView({block:"start"});
-}
-for(const link of document.querySelectorAll("[data-jump]")){
- link.addEventListener("click",event=>{
-  event.preventDefault();
-  jumpTo($(link.hash.slice(1)));
- });
-}
-meditationRetry.addEventListener("click",refreshAndSyncDaily);
-async function syncWater(day,slot){
- const recordedAt=waterTime(day,slot);
- if(role!=="member"||waterSaving||!recordedAt||day!==morningTime().day)return;
- waterSaving=true;
- waterButton.disabled=true;
- try{
-  await api("records","POST",{kind:"water",confirmed:true,day,slot,recordedAt});
-  $("dailyWaterStatus").textContent=habitSlots[slot]+"喝水记录已同步。";
- }catch{
-  $("dailyWaterStatus").textContent="先记在这部手机上，稍后会尝试同步。";
- }
- finally{waterSaving=false;}
- await Promise.all([refreshDaily(),refresh()]);
-}
-waterButton.addEventListener("click",()=>{
- const {day,slot}=morningTime();
- if(!slot||waterSaving||waterTime(day,slot)||(todayHabits.day===day&&todayHabits.water[slot]))return;
- const timestamp=Date.now();
- localWater[slot]={day,timestamp};
- const note=$("dailyWaterStatus");
- try{
-  localStorage.setItem(waterStorageKey+slot,String(timestamp));
-  note.textContent="已在这部手机记下"+habitSlots[slot]+"的喝水打卡。";
- }catch{
-  note.textContent="这次喝水已打卡。浏览器未能保存，刷新后可能不显示。";
- }
- drawDailyTasks();
- syncWater(day,slot);
-});
-$("recordMedication").addEventListener("click",()=>{
- if(role!=="member")return;
- if(pending){el.pending.scrollIntoView({block:"nearest"});return;}
- showPending({kind:"medication_taken",text:"本人报告已服用这一次的药。"},"请确认自己刚才确实服过这次的药，再保存。");
-});
-function showDailyNote(lines=[],moveToForm=true){
- if(role!=="member")return;
- if(!dailyNoteText.value.trim()&&lines.length){
-  dailyNoteText.value=lines.join("\n").slice(0,1000);
-  $("dailyNoteSource").textContent="这是这次聊天里听到的几句话。请检查识别文字，留下想记的内容再保存。";
- }
- dailyNoteForm.hidden=false;
- if(moveToForm){dailyNoteForm.scrollIntoView({block:"nearest"});}
-}
-$("writeDailyNote").addEventListener("click",()=>showDailyNote());
-$("discardDailyNote").addEventListener("click",()=>{dailyNoteForm.hidden=true;});
-dailyNoteForm.addEventListener("submit",async event=>{
- event.preventDefault();
- const text=dailyNoteText.value.trim();
- if(role!=="member"||dailyNoteSaving||!text)return;
- dailyNoteSaving=true;
- $("saveDailyNote").disabled=true;
- try{
-  await api("records","POST",{kind:"daily_note",text,confirmed:true});
-  dailyNoteText.value="";
-  dailyNoteForm.hidden=true;
-  $("dailyNoteSource").textContent="请先核对内容，再保存到家庭资料库。";
-  dailyStatus.textContent="今天的情况已保存。";
-  await Promise.all([refresh(),refreshDaily()]);
- }catch(error){dailyStatus.textContent="今天的情况没有存好。"+error.message;}
- finally{
-  dailyNoteSaving=false;
-  $("saveDailyNote").disabled=false;
- }
-});
 
 async function refresh(){
  try{
@@ -322,8 +132,7 @@ async function savePending(){
  try{
   await api("records","POST",pending);pending=null;el.pending.hidden=true;
   status("已确认并保存到健康日记。");
-  dailyStatus.textContent="已确认并保存到健康日记。";
-  await Promise.all([refresh(),refreshDaily()]);
+  await Promise.all([refresh(),dashboard.refresh()]);
  }
  catch(error){status("没有保存成功："+error.message,true);$("pendingHelp").textContent="没有保存成功。"+error.message;}
  finally{saving=false;$("confirm").disabled=false;}
@@ -375,10 +184,6 @@ function handleSpeech(text){
  if(role!=="member")return;
  if(/^(?:好|嗯|好的)?(?:确认记录|确认保存|可以保存|保存吧|就这样保存)/.test(text)&&pending){savePending();return;}
  if(/^(?:取消记录|不要保存|不保存)/.test(text)&&pending){pending=null;el.pending.hidden=true;status("已取消待保存内容。");return;}
- if(active&&/睡|胃口|吃饭|喝水|嗓|吞咽|心情|精神|康复|练习|走路|排便|大便|肚子|头晕|疲倦|今天.*(?:左手|右手|腿|脚)/.test(text)){
-  active.dailyLines.push(text.trim().slice(0,165));
-  if(active.dailyLines.length>6)active.dailyLines.shift();
- }
  // Save only recognized words in a family-member session, never raw audio.
  api("archive","POST",{text}).then(()=>refreshArchive()).catch(error=>{
   console.warn("Mama speech archive unavailable",error.message);
@@ -390,7 +195,7 @@ function handleSpeech(text){
  const candidate=proposalFromSpeech(text);
  if(candidate)showPending(candidate);
 }
-const INSTRUCTIONS="你叫小棉袄，是郑妈妈亲切、熟悉的中文聊天伙伴，像家人一样温暖自然，不像客服。用普通话，直接回应她刚说的内容。平时简短自然，郑妈妈想听个故事、问细节或想多聊一会儿时，请把话说完整。不要反复说‘我听得到’‘我一直在’等空话，不要把谈话变成问卷。可以聊家常、心情、睡眠、散步和生活。妈妈说得慢时耐心听完；她插话就停下倾听。只把提供给你的已确认家庭档案当作事实，不要编造家庭情况；没有相关信息时自然地一次问一个问题。你是陪伴和自我记录工具，不是医生；不诊断、不把异常结果说成安全、不提供药物剂量、不建议停药或补服，所有药物以医生医嘱为准。不能说数据已保存；如果识别到血压、心率等记录，提醒她检查草稿并明确确认后才能保存。出现新发一侧无力、言语困难、胸痛、呼吸困难等急症迹象，建议立即拨打中国120。";
+const INSTRUCTIONS="你叫小棉袄，是郑妈妈亲切、熟悉的中文聊天伙伴，像家人一样温暖自然，不像客服。用普通话，直接回应她刚说的内容。平时简短自然，郑妈妈想听个故事、问细节或想多聊一会儿时，请把话说完整。不要反复说‘我听得到’‘我一直在’等空话，不要把谈话变成问卷。可以聊家常、心情、睡眠、散步和生活。妈妈说得慢时耐心听完；她插话就停下倾听。参考郑妈妈以前说过的话，不要编造家庭情况；没有相关信息时自然地一次问一个问题。你是陪伴和自我记录工具，不是医生；不诊断、不把异常结果说成安全、不提供药物剂量、不建议停药或补服，所有药物以医生医嘱为准。不能说数据已保存；如果识别到血压、心率等记录，提醒她检查草稿并明确确认后才能保存。出现新发一侧无力、言语困难、胸痛、呼吸困难等急症迹象，建议立即拨打中国120。";
 
 function archiveContext(items, today){
  const latest=items.slice(0,6);
@@ -406,6 +211,7 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
  ctx.peer.close();el.audio.srcObject=null;el.audio.pause();
  audioContext?.suspend().catch(()=>{});
  el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;
+ $("dailyChat").textContent="聊聊今天";
  status(message,bad);
  meditation.setChatBusy(false);
 }
@@ -429,8 +235,9 @@ async function startVoice(){
  try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status("当前浏览器不支持实时语音，请用最新版手机浏览器。",true);return;}
  el.start.disabled=true;el.stop.disabled=false;el.start.setAttribute("aria-busy","true");status("正在申请麦克风并连接语音…");
-  const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,timeout:null,audioUnlock,dailyLines:[]};
+  const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,timeout:null,audioUnlock};
  active=ctx;const pc=ctx.peer;
+ $("dailyChat").textContent="通话中";
  function sendEvent(evt){
   if(ctx.channel?.readyState!=="open")return "";
   const eventId="event_"+crypto.randomUUID();
@@ -505,12 +312,11 @@ async function startVoice(){
   if(greetedDay!==greeting.day)ctx.greeting=greeting;
   let memory="";
   if(role==="member"){
-   const [recordsResult,profileResult,archiveResult]=await Promise.all([api("records").catch(()=>({records:[]})),api("memory").catch(()=>({items:[]})),api("archive").catch(()=>({items:[]}))]);
+   const [recordsResult,archiveResult]=await Promise.all([api("records").catch(()=>({records:[]})),api("archive").catch(()=>({items:[]}))]);
    const records=(recordsResult.records||[]).filter(r=>["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
     .slice(0,5).map(r=>"（"+tz.format(new Date(r.created_at))+"）"+(r.content?.text||"")).join("；").slice(0,700);
-   const profile=(profileResult.items||[]).slice(0,8).map(i=>"［"+(memoryLabels[i.kind]||"家庭档案")+"］"+i.content).join("；").slice(0,1000);
    const archive=archiveContext(archiveResult.items||[],greeting.day);
-   memory=[records&&"已确认健康日记（本人自述，不是医生诊断）："+records,profile&&"家人已确认的郑妈妈档案："+profile,archive&&"最近聊天中的妈妈原话（语音识别可能有误，只作理解上下文，不作为已核实医疗事实）："+archive].filter(Boolean).join("。 ");
+   memory=[records&&"已确认健康日记（本人自述，不是医生诊断）："+records,archive&&"最近聊天中的妈妈原话（语音识别可能有误，只作理解上下文，不作为已核实医疗事实）："+archive].filter(Boolean).join("。 ");
   }
   if(active!==ctx)return;
   const dateInstruction=" 北京时间今天是"+greeting.date+"。";
@@ -576,26 +382,25 @@ async function startVoice(){
   }
  }
 }
-const meditation = setupMorningMeditation({onCheckIn(day,slot){
- drawDailyTasks();
- syncMeditation(day,slot);
-}});
+const meditation = setupMorningMeditation({onCheckIn(day){dashboard.checkIn(day);}});
+const dashboard = setupDashboard({api,meditation,isMember:()=>role==="member",onRecord:refresh});
 renderDailyWelcome();
-drawDailyTasks();
+dashboard.render();
 function refreshHome(){
  renderDailyWelcome();
- drawDailyTasks();
- refreshAndSyncDaily();
+ dashboard.render();
+ if(role==="member")dashboard.syncMeditation();
 }
 window.addEventListener("pageshow",refreshHome);
 window.addEventListener("focus",refreshHome);
 window.addEventListener("storage",event=>{
- if(!event.key||/^mama_(?:water_checkins|morning_checked_in)/.test(event.key))drawDailyTasks();
+ if(!event.key||event.key.startsWith("mama_morning_checked_in"))dashboard.render();
 });
+let lastRenderedDay=morningTime().day;
 window.setInterval(()=>{
  renderDailyWelcome();
- drawDailyTasks();
- if(dailyFetchedWindow!==windowKey(morningTime()))refreshAndSyncDaily();
+ const {day}=morningTime();
+ if(day!==lastRenderedDay){lastRenderedDay=day;refreshHome();}
 },60000);
 let startingVoice=false;
 el.start.addEventListener("click",async () => {
@@ -610,10 +415,6 @@ el.start.addEventListener("click",async () => {
   meditation.setChatBusy(Boolean(active));
  }
 });
-el.stop.addEventListener("click",()=>{
- const lines=active?.dailyLines||[];
- stopVoice();
- if(lines.length)showDailyNote(lines,!pending);
-});
+el.stop.addEventListener("click",()=>stopVoice());
 window.addEventListener("pagehide",()=>stopVoice("已结束。"));
 const initialSession=init();
