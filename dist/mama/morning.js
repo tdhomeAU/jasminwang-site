@@ -5,7 +5,8 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 
 export function morningTime(date = new Date()) {
   const parts = Object.fromEntries(clock.formatToParts(date).map(({type, value}) => [type, value]));
-  return {day: [parts.year, parts.month, parts.day].join("-"), open: +parts.hour >= 5 && +parts.hour < 12};
+  const hour = Number(parts.hour);
+  return {day: [parts.year, parts.month, parts.day].join("-"), hour, open: hour >= 5 && hour < 12};
 }
 
 export function setupMorningMeditation() {
