@@ -140,6 +140,21 @@ test("unsupported realtime model IDs are rejected before contacting the provider
  assert.equal(called,false);
 });
 
+test("provider free-tier exhaustion is reported separately from a generic connection error",async t=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ t.mock.method(globalThis,"fetch",async()=>Response.json({code:"AllocationQuota.FreeTierOnly",message:"provider-only details"},{status:403}));
+ const response=await onRequest({request:new Request(base+"/api/mama/sdp",{
+  method:"POST",headers:{Origin:base,Cookie:cookie,"Content-Type":"application/sdp"},
+  body:"v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8)
+ }),env});
+ assert.equal(response.status,403);
+ const body=await response.json();
+ assert.match(body.error,/免费额度已用完/);
+ assert.doesNotMatch(body.error,/provider-only/);
+});
+
 test("daily voice connection guard allows up to 30 successful connections and then blocks",async t=>{
  const atLimitDb={prepare(){return{bind(){return this;},async first(){return{n:30};},async run(){return{success:true};},async all(){return{results:[]};}};}};
  const env={MAMA_DB:atLimitDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};

@@ -257,7 +257,21 @@ async function realtimeSdp({request,env},role){
   if(Number(previous?.n||0)>=DAILY_VOICE_CONNECTION_LIMIT)return json({error:"今天语音连接次数已达保护上限，请明天再试"},429);
   const url=`https://${env.MAMA_QWEN_WORKSPACE_ID}.cn-beijing.maas.aliyuncs.com/api/v1/webrtc/realtime?model=${encodeURIComponent(model)}`;
   const answer=await fetch(url,{method:"POST",headers:{"Authorization":"Bearer "+env.MAMA_QWEN_API_KEY,"Content-Type":"application/sdp"},body:offer,signal:AbortSignal.timeout(25000)});
-  if(!answer.ok){console.error("Mama model SDP failed with status",answer.status);return json({error:"语音服务连接失败，请检查配置或稍后重试"},502);}
+  if(!answer.ok){
+   const error=await answer.json().catch(()=>null);
+   const code=error?.code??error?.error?.code;
+   if(code==="AllocationQuota.FreeTierOnly"){
+    return json({error:"这个模型的免费额度已用完，请家人查看百炼模型用量"},403);
+   }
+   if(code==="AccountOverdue"){
+    return json({error:"百炼报告账号欠费，请家人查看阿里云账单"},403);
+   }
+   if(answer.status===429){
+    return json({error:"百炼语音请求暂时受限，请稍后再试"},429);
+   }
+   console.error("Mama model SDP failed with status",answer.status);
+   return json({error:"语音服务连接失败，请检查配置或稍后重试"},502);
+  }
   const sdp=await answer.text();
   await env.MAMA_DB.prepare("INSERT INTO mama_voice_sessions(id,day,created_at) VALUES (?,?,?)").bind(crypto.randomUUID(),today,new Date().toISOString()).run();
   return new Response(sdp,{headers:{"Content-Type":"application/sdp","Cache-Control":"no-store"}});

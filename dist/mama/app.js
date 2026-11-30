@@ -378,7 +378,13 @@ async function startVoice(){
   if(evt.type==="session.updated"&&!ctx.ready){
    ctx.ready=true;
    if(ctx.greeting&&greetedDay!==ctx.greeting.day){
-    ctx.greeting.eventId=sendEvent({type:"response.create"});
+    ctx.greeting.eventId=sendEvent({
+     type:"response.create",
+     response:{
+      modalities:["text","audio"],
+      instructions:"你是郑妈妈的小棉袄。请用亲切的普通话说「郑妈妈，"+ctx.greeting.salutation+"。今天是"+ctx.greeting.date+"。」然后问一句她今天感觉怎么样，等她回答。"
+     }
+    });
    }
    const track=ctx.stream?.getAudioTracks()[0];
    if(track)await ctx.sender.replaceTrack(track);
@@ -386,7 +392,7 @@ async function startVoice(){
    clearTimeout(ctx.handshakeTimer);ctx.handshakeTimer=null;
     status("已经接通啦，直接说话就可以。说完停一停，我会用语音回答。");
   }
-  if(evt.type==="response.created"&&ctx.greeting?.eventId&&!ctx.greeting.responseId){
+  if(evt.type==="response.created"&&ctx.greeting&&!ctx.greeting.responseId){
    ctx.greeting.responseId=evt.response?.id;
   }
   if(evt.type==="response.done"&&ctx.greeting?.responseId&&evt.response?.id===ctx.greeting.responseId){
@@ -404,15 +410,21 @@ async function startVoice(){
     else status("小棉袄刚才用语音回答了。你可以接着说。");
    }
   if(evt.type==="error"){
-   if(ctx.greeting?.eventId&&evt.error?.event_id===ctx.greeting.eventId){
-    ctx.greeting=null;
-    status("已经接通啦，直接说话就可以。");
-    return;
-   }
    const code=String(evt.error?.code||evt.error?.type||"连接错误").slice(0,100);
    const detail=String(evt.error?.message||"").replace(/Bearer\s+\S+/gi,"Bearer [已隐藏]").replace(/sk-[A-Za-z0-9_-]+/g,"[已隐藏]").slice(0,180);
+   const quota=/quota|allocation|free.?tier|billing|insufficient|overdue/i.test(code+" "+detail);
+   const emptyGreeting=/cannot create response without input, history, or instructions/i.test(detail);
+   const rejectedGreeting=/invalid|unsupported/i.test(code)&&
+    (evt.error?.event_id===ctx.greeting?.eventId||/^response(?:\.|$)/.test(evt.error?.param||""));
+   if(ctx.ready&&ctx.greeting?.eventId&&!quota&&(emptyGreeting||rejectedGreeting)){
+    // A proactive greeting is optional. Keep the microphone and VAD active for a normal first turn.
+    ctx.greeting.eventId="";
+    ctx.greeting.responseId=null;
+    status("已经接通啦。先跟小棉袄说声你好吧。");
+    return;
+   }
    console.warn("Mama realtime provider error",{code,detail,param:String(evt.error?.param||"").slice(0,80)});
-   const message=/quota|allocation|free.?tier|billing|insufficient/i.test(code+" "+detail)?"百炼当前可用额度或模型权限不足，请家人到控制台查看免费额度状态。":"语音服务暂时无法回应（"+code+(detail?"："+detail:"")+"）。请重新开始；如反复出现，请把这条提示告诉家人。";
+   const message=quota?"百炼报告了额度或用量问题，请家人到百炼控制台核对。":"语音服务暂时无法回应（"+code+(detail?"："+detail:"")+"）。请重新开始；如反复出现，请把这条提示告诉家人。";
    stopVoice(message,true);
   }
  }
@@ -437,7 +449,7 @@ async function startVoice(){
   }
   if(active!==ctx)return;
   const dateInstruction=" 北京时间今天是"+greeting.date+"。";
-  const firstReply=ctx.greeting?" 如果第一轮回应是在妈妈还没讲话时主动开始，请先说「郑妈妈，"+greeting.salutation+"。今天是"+greeting.date+"。」然后用一句自然的问话请她聊聊今天；之后接着她的话聊，今天的日期不用再报。妈妈先说话时直接回应她。":"";
+  const firstReply=ctx.greeting?" 在第一次语音回应中，先自然地问候并报一次北京时间的日期，然后接她的话。如果这轮还没有听到她说话，可以问她今天感觉怎么样。后续回应不用重复报日期。":"";
   sendEvent({type:"session.update",session:{modalities:["text","audio"],audio:{output:{voice:"Tina"}},
    instructions:INSTRUCTIONS+" 聊到恢复情况时，可以自然问一句睡眠、胃口、排便、心情，或她今天做过的医生安排的康复练习。由她选想说的事。饮水、用药和训练按她的实际医嘱，不自行给出饮水目标、练习处方或服药时间。"+dateInstruction+firstReply+(memory?" 下列资料仅供追问和陪伴："+memory:""),
    input_audio_transcription:{model:"qwen3-asr-flash-realtime"},
