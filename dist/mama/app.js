@@ -1,4 +1,4 @@
-import { morningTime, setupMorningMeditation } from "./morning.js";
+import { habitSlots, morningTime, setupMorningMeditation } from "./morning.js";
 const $=id=>document.getElementById(id);
 const el={private:$("privateArea"),recordsLogin:$("recordsLogin"),status:$("status"),start:$("start"),stop:$("stop"),role:$("roleText"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),manual:$("manualPanel"),consent:$("consent"),memoryItems:$("memoryItems"),memoryForm:$("memoryForm"),memoryText:$("memoryText"),memoryKind:$("memoryKind"),memoryPreview:$("memoryPreview"),memorySave:$("memorySave"),memoryCancel:$("memoryCancel"),chatArchiveItems:$("chatArchiveItems")};
 let role=null,active=null,pending=null,memoryDraft=null,saving=false,audioContext=null;
@@ -115,48 +115,53 @@ function titleFor(record){
  if(record.kind==="lipids")return "血脂化验情况";
  if(record.kind==="daily_note")return "当天情况 · 自述";
  if(record.kind==="water")return "本人报告：今天喝过水";
- if(record.kind==="meditation")return "晨间冥想打卡";
+ if(record.kind==="meditation")return "冥想打卡";
  return "今天的感受";
 }
 
 const dailyStatus=$("dailyStatus"), dailyNoteForm=$("dailyNoteForm"), dailyNoteText=$("dailyNoteText");
 const waterButton=$("recordWater"), meditationRetry=$("retryMeditationCheckIn"), dailyMeditation=$("dailyMeditation");
-let dailyReadVersion=0, dailyFetchedDay="", waterSaving=false, meditationSyncing=false, dailyNoteSaving=false;
+let dailyReadVersion=0, dailyFetchedWindow="", waterSaving=false, meditationSyncing=false, dailyNoteSaving=false;
+const periods=Object.keys(habitSlots);
+const windowKey=({day,slot})=>day+"-"+slot;
 
 async function refreshDaily(){
  const version=++dailyReadVersion;
- const day=morningTime().day;
- dailyFetchedDay=day;
+ const time=morningTime(), {day,slot}=time;
+ dailyFetchedWindow=windowKey(time);
  try{
-  const {latest}=await api("records?view=today");
+  const {latest,habits}=await api("records?view=today");
   if(version!==dailyReadVersion)return null;
-  waterButton.textContent=latest.water?"✓ 今天喝过水":"记下喝过水";
-  waterButton.disabled=waterSaving||Boolean(latest.water);
-  dailyMeditation.textContent=latest.meditation?"冥想 · 今天已打卡":
-   meditation.hasCheckIn(day)?"冥想 · 今天已打卡，待同步":"冥想 · 还没有打卡";
-  meditationRetry.hidden=Boolean(latest.meditation)||!meditation.hasCheckIn(day);
+  meditation.setCloudCheckIns(day,habits.meditation);
+  $("dailyWater").textContent="喝水 · "+periods.map(period=>habitSlots[period]+(habits.water[period]?"已记录":"待记录")).join(" / ");
+  waterButton.textContent=!slot?"记下喝过水":habits.water[slot]?"✓ "+habitSlots[slot]+"已记录":"记下"+habitSlots[slot]+"喝过水";
+  waterButton.disabled=waterSaving||!slot||Boolean(habits.water[slot]);
+  dailyMeditation.textContent="冥想 · "+periods.map(period=>habitSlots[period]+(habits.meditation[period]?"已打卡":
+   meditation.hasCheckIn(day,period)?"待同步":"待打卡")).join(" / ");
+  meditationRetry.hidden=periods.every(period=>habits.meditation[period]||!meditation.hasCheckIn(day,period));
   $("dailyMedication").textContent=latest.medication_taken?
    "最近一次服药自述记于 "+localClock.format(new Date(latest.medication_taken))+"。":
    "今天还没有服药自述。每次可单独记录。";
   $("writeDailyNote").textContent=latest.daily_note?"再记一条今天的情况":"记一下今天的情况";
-  return latest;
+  return habits;
  }catch{
   if(version===dailyReadVersion){
    dailyMeditation.textContent="暂时读不到今天的记录。";
-   waterButton.disabled=waterSaving;
+   $("dailyWater").textContent="暂时读不到今天的喝水记录。";
+   waterButton.disabled=waterSaving||!slot;
   }
   return null;
  }
 }
-async function syncMeditation(day){
- if(role!=="member"||meditationSyncing||!meditation.hasCheckIn(day))return;
+async function syncMeditation(day,slot){
+ if(role!=="member"||meditationSyncing||day!==morningTime().day||!meditation.hasCheckIn(day,slot))return;
  meditationSyncing=true;
  meditationRetry.disabled=true;
  try{
-  await api("records","POST",{kind:"meditation",confirmed:true,day});
+  await api("records","POST",{kind:"meditation",confirmed:true,day,slot});
   await Promise.all([refreshDaily(),refresh()]);
  }catch{
-  dailyMeditation.textContent="冥想 · 今天已打卡，待同步";
+  dailyStatus.textContent=habitSlots[slot]+"的冥想已打卡，等网络恢复后可以同步。";
   meditationRetry.hidden=false;
  }finally{
   meditationSyncing=false;
@@ -166,20 +171,24 @@ async function syncMeditation(day){
 async function refreshAndSyncDaily(){
  if(role!=="member")return;
  const day=morningTime().day;
- const latest=await refreshDaily();
- if(latest&&!latest.meditation&&meditation.hasCheckIn(day))await syncMeditation(day);
+ const habits=await refreshDaily();
+ if(!habits)return;
+ for(const slot of periods){
+  if(!habits.meditation[slot]&&meditation.hasCheckIn(day,slot))await syncMeditation(day,slot);
+ }
 }
 $("openDailyLogin").addEventListener("click",()=>{
  el.recordsLogin.open=true;
 });
-meditationRetry.addEventListener("click",()=>syncMeditation(morningTime().day));
+meditationRetry.addEventListener("click",refreshAndSyncDaily);
 waterButton.addEventListener("click",async()=>{
- if(role!=="member"||waterSaving)return;
+ const {day,slot}=morningTime();
+ if(role!=="member"||waterSaving||!slot)return;
  waterSaving=true;
  waterButton.disabled=true;
  try{
-  await api("records","POST",{kind:"water",confirmed:true,day:morningTime().day});
-  dailyStatus.textContent="记下今天喝过水了。";
+  await api("records","POST",{kind:"water",confirmed:true,day,slot});
+  dailyStatus.textContent="记下"+habitSlots[slot]+"喝过水了。";
  }catch(error){dailyStatus.textContent="喝水记录没有存好。"+error.message;}
  finally{waterSaving=false;}
  await Promise.all([refreshDaily(),refresh()]);
@@ -487,7 +496,7 @@ window.addEventListener("focus",()=>{
 });
 window.setInterval(()=>{
  renderDailyWelcome();
- if(dailyFetchedDay!==morningTime().day)refreshAndSyncDaily();
+ if(dailyFetchedWindow!==windowKey(morningTime()))refreshAndSyncDaily();
 },60000);
 el.start.addEventListener("click",async () => {
  meditation.setChatBusy(true);

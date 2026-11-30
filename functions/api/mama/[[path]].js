@@ -73,7 +73,8 @@ async function recordAuth({request,env},method){
  }catch(e){console.error("Mama auth database unavailable",e?.name);return json({error:"登录服务尚未就绪"},503);}
 }
 const VALID_KINDS=new Set(["vitals","feeling","glucose","lipids","medication_draft","medication_taken","medication_missed","daily_note","water","meditation"]);
-const DAILY_CHECK_INS=Object.freeze({water:"本人报告今天喝过水。",meditation:"听完今天的晨间冥想并主动打卡。"});
+const DAILY_CHECK_INS=Object.freeze({water:"本人报告喝过水。",meditation:"听完冥想并主动打卡。"});
+const SLOT_LABELS=Object.freeze({morning:"上午",evening:"晚上"});
 const beijingDay=timestamp=>new Date(timestamp+8*60*60*1000).toISOString().slice(0,10);
 const beijingDayStart=timestamp=>new Date(beijingDay(timestamp)+"T00:00:00+08:00").toISOString();
 function validateRecord(body){
@@ -105,8 +106,24 @@ async function recordRecords({request,env},method,role){
  if(method==="GET"){
   try{
    if(new URL(request.url).searchParams.get("view")==="today"){
-    const rows=await env.MAMA_DB.prepare("SELECT kind, MAX(created_at) AS created_at FROM mama_health_records WHERE created_at >= ? AND kind IN ('water','meditation','medication_taken','daily_note') GROUP BY kind").bind(beijingDayStart(Date.now())).all();
-    return json({latest:Object.fromEntries((rows.results||[]).map(row=>[row.kind,row.created_at]))});
+    const rows=await env.MAMA_DB.prepare(`
+      SELECT kind, CASE
+        WHEN kind NOT IN ('water','meditation') THEN NULL
+        WHEN id LIKE '%-morning' THEN 'morning'
+        WHEN id LIKE '%-evening' THEN 'evening'
+        WHEN kind = 'meditation' THEN 'morning'
+        WHEN strftime('%H', created_at, '+8 hours') >= '18' THEN 'evening'
+        WHEN strftime('%H', created_at, '+8 hours') BETWEEN '05' AND '11' THEN 'morning'
+      END AS slot, MAX(created_at) AS created_at
+      FROM mama_health_records
+      WHERE created_at >= ? AND kind IN ('water','meditation','medication_taken','daily_note')
+      GROUP BY kind, slot`).bind(beijingDayStart(Date.now())).all();
+    const latest={}, habits={water:{},meditation:{}};
+    for(const row of rows.results||[]){
+     if(!latest[row.kind]||row.created_at>latest[row.kind])latest[row.kind]=row.created_at;
+     if(row.slot&&Object.hasOwn(habits,row.kind))habits[row.kind][row.slot]=row.created_at;
+    }
+    return json({latest,habits});
    }
    const rows=await env.MAMA_DB.prepare("SELECT id,kind,content,created_at FROM mama_health_records ORDER BY created_at DESC LIMIT 100").all();
    return json({records:(rows.results||[]).map(r=>({...r,content:JSON.parse(r.content)}))});
@@ -115,7 +132,10 @@ async function recordRecords({request,env},method,role){
  if(method!=="POST"||role!=="member")return json({error:"此账号没有记录权限"},403);
  let body;try{body=await getBody(request);}catch{return json({error:"记录格式无效"},400);}
  const habit=Object.hasOwn(DAILY_CHECK_INS,body?.kind);
- if(habit)body={...body,text:DAILY_CHECK_INS[body.kind]};
+ if(habit){
+  if(!Object.hasOwn(SLOT_LABELS,body.slot))return json({error:"请选择上午或晚上"},422);
+  body={...body,text:SLOT_LABELS[body.slot]+" · "+DAILY_CHECK_INS[body.kind]};
+ }
  const payload=validateRecord(body);
  if(!payload)return json({error:"数据需要再次核对"},422);
  try{
@@ -124,8 +144,27 @@ async function recordRecords({request,env},method,role){
   if(habit){
    const day=beijingDay(timestamp);
    if(body.day!==day)return json({error:"日期已经变化，请刷新后再记录"},409);
-   const id=body.kind+"-"+day;
-   await env.MAMA_DB.prepare("INSERT INTO mama_health_records(id,kind,content,created_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING").bind(id,body.kind,JSON.stringify(payload),now).run();
+   const hour=new Date(timestamp+8*60*60*1000).getUTCHours();
+   const morning=body.slot==="morning";
+   if(hour<(morning?5:18)||(body.kind==="water"&&morning&&hour>=12)){
+    return json({error:"现在还不能记录这个时段"},409);
+   }
+   payload.slot=body.slot;
+   const previousId=body.kind+"-"+day;
+   const id=previousId+"-"+body.slot;
+   // A check-in from the previous one-slot version still counts for its original slot.
+   await env.MAMA_DB.prepare(`
+     INSERT INTO mama_health_records(id,kind,content,created_at)
+     SELECT ?,?,?,?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM mama_health_records
+       WHERE id = ? AND ? = CASE
+         WHEN kind = 'meditation' THEN 'morning'
+         WHEN strftime('%H', created_at, '+8 hours') >= '18' THEN 'evening'
+         WHEN strftime('%H', created_at, '+8 hours') BETWEEN '05' AND '11' THEN 'morning'
+       END
+     ) ON CONFLICT(id) DO NOTHING
+   `).bind(id,body.kind,JSON.stringify(payload),now,previousId,body.slot).run();
    return json({ok:true});
   }
   const id=crypto.randomUUID();

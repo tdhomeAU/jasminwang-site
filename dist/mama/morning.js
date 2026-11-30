@@ -2,11 +2,14 @@ const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", hourCycle: "h23"
 });
+export const habitSlots = {morning: "上午", evening: "晚上"};
+const schedule = "北京时间早上 5 点到中午 12 点前、晚上 6 点到午夜前，每段可听一次。";
 
 export function morningTime(date = new Date()) {
   const parts = Object.fromEntries(clock.formatToParts(date).map(({type, value}) => [type, value]));
   const hour = Number(parts.hour);
-  return {day: [parts.year, parts.month, parts.day].join("-"), hour, open: hour >= 5 && hour < 12};
+  const slot = hour >= 18 ? "evening" : hour >= 5 && hour < 12 ? "morning" : null;
+  return {day: [parts.year, parts.month, parts.day].join("-"), hour, slot, open: Boolean(slot)};
 }
 
 export function setupMorningMeditation({onCheckIn} = {}) {
@@ -21,11 +24,24 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   const linkOptions = new URLSearchParams(location.hash.slice(1));
   const familyKey = linkOptions.get("listen");
   let loading = false, familyUnavailable = false, objectUrl = "";
-  let finished = "", checkedIn = "", chatBusy = false, failure = "", checkInSaved = true;
-  try {
-    finished = localStorage.getItem(finishedKey) || "";
-    checkedIn = localStorage.getItem(checkInKey) || "";
-  } catch {}
+  let chatBusy = false, failure = "", checkInSaved = true, playback = null;
+  let cloud = {day: "", entries: {}};
+  const finished = {}, checkedIn = {};
+  const slotKey = (key, slot) => slot === "morning" ? key : key + "_evening";
+  for (const slot of Object.keys(habitSlots)) {
+    try {
+      finished[slot] = localStorage.getItem(slotKey(finishedKey,slot)) || "";
+      checkedIn[slot] = localStorage.getItem(slotKey(checkInKey,slot)) || "";
+    } catch {}
+  }
+  const isChecked = (day,slot) => checkedIn[slot] === day || (cloud.day === day && Boolean(cloud.entries[slot]));
+
+  function selection() {
+    const {day,slot} = morningTime();
+    const pending = ["morning","evening"].find(period => finished[period] === day && !isChecked(day,period));
+    const canResume = playback?.day === day && !audio.ended && !slot && !isChecked(day,playback.slot);
+    return {day, slot: pending || slot || (canResume ? playback.slot : null)};
+  }
 
   if (familyKey) {
     audio.removeAttribute("src");
@@ -35,21 +51,28 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   }
 
   function render() {
-    const {day, open} = morningTime();
+    const {day, slot} = selection();
     const playing = !audio.paused && !audio.ended;
-    const doneToday = finished === day;
-    const checkedInToday = checkedIn === day;
+    const label = habitSlots[slot] || "";
+    const done = Boolean(slot && finished[slot] === day);
+    const checked = Boolean(slot && isChecked(day,slot));
+    const doneCount = Object.keys(habitSlots).filter(period => isChecked(day,period)).length;
+    const resuming = playback?.day === day && playback?.slot === slot && audio.currentTime > 0 && !audio.ended;
     card.dataset.playing = String(playing);
     tone.disabled = playing;
-    button.disabled = !playing && (checkedInToday || (!doneToday && (loading || chatBusy || !open)));
-    button.textContent = playing ? "暂停冥想" : checkedInToday ? "✓ 今天已打卡" :
-      doneToday ? "今天打卡" : familyUnavailable ? "重新载入家庭版" :
-      audio.currentTime > 0 && !audio.ended ? "继续听" : "听今天的冥想";
+    button.disabled = !playing && (checked || (!done && (loading || chatBusy || !slot)));
+    button.textContent = playing ? "暂停冥想" : checked ? "✓ "+label+"已打卡" :
+      done ? label+"打卡" : familyUnavailable && slot ? "重新载入家庭版" :
+      resuming ? "继续听" : label ? "听"+label+"的冥想" : doneCount===2 ? "✓ 今天已打卡两次" : "听今天的冥想";
 
-    let message = "北京时间每天早上 5 点到中午 12 点可以开始。";
+    let message = schedule;
     if (playing) message = "正在播放";
-    else if (checkedInToday) message = checkInSaved ? "今天打卡成功。妈妈，明早见。" : "今天已打卡。浏览器未能保存，刷新后可能不显示。";
-    else if (doneToday) message = "今天听完啦，点一下就能打卡。";
+    else if (checked || doneCount===2) {
+      if(!checkInSaved)message = "浏览器未能保存打卡，刷新后可能不显示。";
+      else if(doneCount===2)message = "今天两次都打卡了。妈妈，明天见。";
+      else message = "已记下"+label+"的打卡。"+schedule;
+    }
+    else if (done) message = label+"这次听完啦，点一下就能打卡。";
     else if (loading) message = "正在准备家庭版音频…";
     else if (failure) message = failure;
     else if (chatBusy) message = "结束聊天后可以听。";
@@ -104,13 +127,13 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     requestAnimationFrame(() => card.scrollIntoView({block: "start"}));
   }
   button.addEventListener("click", async () => {
-    const {day, open} = morningTime();
-    if (audio.paused && finished === day) {
-      if (checkedIn !== day) {
-        checkedIn = day;
+    const {day,slot} = selection();
+    if (audio.paused && slot && finished[slot] === day) {
+      if (!isChecked(day,slot)) {
+        checkedIn[slot] = day;
         checkInSaved = true;
-        try { localStorage.setItem(checkInKey, day); } catch { checkInSaved = false; }
-        onCheckIn?.(day);
+        try { localStorage.setItem(slotKey(checkInKey,slot), day); } catch { checkInSaved = false; }
+        onCheckIn?.(day,slot);
       }
       render();
       return;
@@ -118,15 +141,21 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     if (familyUnavailable) { await loadFamilyTrack(); return; }
     failure = "";
     if (!audio.paused) audio.pause();
-    else if (!chatBusy && open && checkedIn !== day) {
+    else if (!chatBusy && slot && !isChecked(day,slot)) {
+      if(playback?.day!==day||playback?.slot!==slot||audio.ended)audio.currentTime=0;
+      playback={day,slot};
       try { await audio.play(); }
       catch { failure = "声音没有播出来，请检查网络和媒体音量，再点一次。"; }
     }
     render();
   });
   audio.addEventListener("ended", () => {
-    finished = morningTime().day;
-    try { localStorage.setItem(finishedKey, finished); } catch {}
+    if (playback) {
+      const {day,slot}=playback;
+      finished[slot]=day;
+      try { localStorage.setItem(slotKey(finishedKey,slot),day); } catch {}
+      playback=null;
+    }
     render();
   });
   audio.addEventListener("error", () => {
@@ -139,18 +168,25 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   window.addEventListener("pagehide", () => audio.pause());
   window.addEventListener("pageshow", render);
   window.addEventListener("storage", event => {
-    if (event.key === finishedKey) {
-      finished = event.newValue || "";
-      if (finished === morningTime().day) audio.pause();
-    } else if (event.key === checkInKey) {
-      checkedIn = event.newValue || "";
+    const slot=Object.keys(habitSlots).find(period => event.key===slotKey(finishedKey,period)||event.key===slotKey(checkInKey,period));
+    if(!slot)return;
+    if (event.key === slotKey(finishedKey,slot)) {
+      finished[slot] = event.newValue || "";
+      if (playback?.slot === slot && playback?.day === finished[slot]) audio.pause();
+    } else {
+      checkedIn[slot] = event.newValue || "";
       checkInSaved = true;
-    } else return;
+    }
     render();
   });
   window.setInterval(render, 15000);
   render();
-  return {hasCheckIn(day) { return checkedIn === day; }, setChatBusy(value) {
+  return {hasCheckIn(day,slot) { return checkedIn[slot] === day; },
+   setCloudCheckIns(day,entries) {
+    cloud={day,entries};
+    if(playback?.day===day&&entries[playback.slot])audio.pause();
+    render();
+   }, setChatBusy(value) {
     chatBusy = value;
     if (chatBusy) audio.pause();
     render();
