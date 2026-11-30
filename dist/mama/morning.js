@@ -14,27 +14,57 @@ export function setupMorningMeditation() {
   const status = document.getElementById("morningStatus");
   const tone = document.getElementById("morningTone");
   const key = "mama_morning_finished";
+  const familyKey = new URLSearchParams(location.hash.slice(1)).get("listen");
+  let loading = false, familyUnavailable = false, objectUrl = "";
   let finished = "", chatBusy = false, failure = "";
   try { finished = localStorage.getItem(key) || ""; } catch {}
 
   function render() {
     const {day, open} = morningTime();
     const playing = !audio.paused && !audio.ended;
-    tone.disabled = playing;
-    button.disabled = !playing && (chatBusy || !open || finished === day);
+    tone.disabled = playing || loading;
+    button.disabled = !playing && (loading || chatBusy || !open || finished === day);
     button.textContent = playing ? "暂停冥想" : finished === day ? "今天已听完" :
       audio.currentTime > 0 && !audio.ended ? "继续听" : "听今天的冥想";
-    status.textContent = failure || (chatBusy ? "结束聊天后可以听。" :
+    if (familyUnavailable) button.textContent = "重新载入家庭版";
+    status.textContent = loading ? "正在准备家庭版音频…" : failure || (chatBusy ? "结束聊天后可以听。" :
       finished === day ? "妈妈，明早见。" : "北京时间每天早上 5 点到中午 12 点可以开始。");
   }
-  tone.addEventListener("change", () => {
+  async function selectTrack() {
     const position = audio.ended ? 0 : audio.currentTime;
-    audio.src = tone.checked ? "./morning-theta.mp3" : "./morning-silva.mp3";
-    if (position > 0) audio.currentTime = position;
+    const variant = tone.checked ? "theta" : "silva";
     failure = "";
+    familyUnavailable = false;
+    if (!familyKey) {
+      audio.src = "./morning-" + variant + ".mp3";
+    } else {
+      loading = true;
+      render();
+      try {
+        if (!/^[0-9a-f]{64}$/i.test(familyKey)) throw new Error();
+        const bytes = Uint8Array.from(familyKey.match(/../g), hex => parseInt(hex, 16));
+        const decryptKey = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["decrypt"]);
+        const response = await fetch("./family-" + variant + ".bin");
+        if (!response.ok) throw new Error();
+        const data = new Uint8Array(await response.arrayBuffer());
+        const track = await crypto.subtle.decrypt({name:"AES-GCM", iv:data.slice(0, 12)}, decryptKey, data.slice(12));
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = URL.createObjectURL(new Blob([track], {type:"audio/mpeg"}));
+        audio.src = objectUrl;
+      } catch {
+        familyUnavailable = true;
+        failure = "家庭版没有载入。请检查网络，并使用家人发来的完整链接。";
+      } finally {
+        loading = false;
+      }
+    }
+    if (position > 0 && !familyUnavailable) audio.currentTime = position;
     render();
-  });
+  }
+  tone.addEventListener("change", selectTrack);
+  if (familyKey) selectTrack();
   button.addEventListener("click", async () => {
+    if (familyUnavailable) { await selectTrack(); return; }
     failure = "";
     if (!audio.paused) audio.pause();
     else {
