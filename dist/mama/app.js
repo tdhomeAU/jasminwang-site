@@ -1,3 +1,4 @@
+import { setupMorningMeditation } from "./morning.js";
 const $=id=>document.getElementById(id);
 const el={private:$("privateArea"),recordsLogin:$("recordsLogin"),status:$("status"),start:$("start"),stop:$("stop"),role:$("roleText"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),manual:$("manualPanel"),consent:$("consent"),memoryItems:$("memoryItems"),memoryForm:$("memoryForm"),memoryText:$("memoryText"),memoryKind:$("memoryKind"),memoryPreview:$("memoryPreview"),memorySave:$("memorySave"),memoryCancel:$("memoryCancel"),chatArchiveItems:$("chatArchiveItems")};
 let role=null,active=null,pending=null,memoryDraft=null,saving=false,audioContext=null;
@@ -189,6 +190,7 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
  audioContext?.suspend().catch(()=>{});
  el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;
  status(message,bad);
+ meditation.setChatBusy(false);
 }
 async function startVoice(){
  if(active)return;
@@ -306,7 +308,12 @@ async function startVoice(){
   }
  }
 }
-el.start.addEventListener("click",startVoice);
+const meditation = setupMorningMeditation();
+el.start.addEventListener("click",async () => {
+ meditation.setChatBusy(true);
+ try { await startVoice(); }
+ finally { meditation.setChatBusy(Boolean(active)); }
+});
 el.stop.addEventListener("click",()=>stopVoice());
 window.addEventListener("pagehide",()=>stopVoice("已结束。"));
 init();

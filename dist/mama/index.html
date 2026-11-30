@@ -63,6 +63,13 @@
    <audio id="remoteAudio" autoplay playsinline controls aria-label="听小伙伴的语音回复" style="width:100%;margin-top:10px"></audio>
    <p class="fine">小伙伴会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
   </section>
+  <section id="morning" class="panel" aria-labelledby="morningTitle">
+   <h2 id="morningTitle">晨间冥想 · 陪妈妈坐一会儿</h2>
+   <p class="muted">妈妈，坐舒服了，我们从三数到一，一起想想鲜花和溪水。觉得不舒服，随时可以停下来。</p>
+   <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+   <p id="morningStatus" class="fine" role="status"></p>
+   <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+  </section>
   <section id="wordsSection" class="panel">
    <h2>刚才聊到了</h2>
    <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">最近的对话文字会显示在这里；刷新页面后清空。</div>
