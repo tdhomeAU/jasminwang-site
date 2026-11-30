@@ -19,6 +19,8 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   const status = document.getElementById("morningStatus");
   const tone = document.getElementById("morningTone");
   const progress = document.getElementById("morningProgress");
+  const celebration = document.getElementById("morningCelebration");
+  const celebrationAudio = document.getElementById("morningCelebrationAudio");
   const finishedKey = "mama_morning_finished";
   const checkInKey = "mama_morning_checked_in";
   const linkOptions = new URLSearchParams(location.hash.slice(1));
@@ -35,6 +37,7 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     } catch {}
   }
   const isChecked = (day,slot) => checkedIn[slot] === day || (cloud.day === day && Boolean(cloud.entries[slot]));
+  const bothChecked = day => isChecked(day,"morning") && isChecked(day,"evening");
 
   function selection() {
     const {day,slot} = morningTime();
@@ -56,20 +59,22 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     const label = habitSlots[slot] || "";
     const done = Boolean(slot && finished[slot] === day);
     const checked = Boolean(slot && isChecked(day,slot));
-    const doneCount = Object.keys(habitSlots).filter(period => isChecked(day,period)).length;
+    const complete = bothChecked(day);
+    celebration.hidden = !complete;
+    if(!complete)delete celebration.dataset.fresh;
     const resuming = playback?.day === day && playback?.slot === slot && audio.currentTime > 0 && !audio.ended;
     card.dataset.playing = String(playing);
     tone.disabled = playing;
     button.disabled = !playing && (checked || (!done && (loading || chatBusy || !slot)));
     button.textContent = playing ? "暂停冥想" : checked ? "✓ "+label+"已打卡" :
       done ? label+"打卡" : familyUnavailable && slot ? "重新载入家庭版" :
-      resuming ? "继续听" : label ? "听"+label+"的冥想" : doneCount===2 ? "✓ 今天已打卡两次" : "听今天的冥想";
+      resuming ? "继续听" : label ? "听"+label+"的冥想" : complete ? "✓ 今天已打卡两次" : "听今天的冥想";
 
     let message = schedule;
     if (playing) message = "正在播放";
-    else if (checked || doneCount===2) {
+    else if (checked || complete) {
       if(!checkInSaved)message = "浏览器未能保存打卡，刷新后可能不显示。";
-      else if(doneCount===2)message = "今天两次都打卡了。妈妈，明天见。";
+      else if(complete)message = "今天两次都打卡了。";
       else message = "已记下"+label+"的打卡。"+schedule;
     }
     else if (done) message = label+"这次听完啦，点一下就能打卡。";
@@ -134,6 +139,10 @@ export function setupMorningMeditation({onCheckIn} = {}) {
         checkInSaved = true;
         try { localStorage.setItem(slotKey(checkInKey,slot), day); } catch { checkInSaved = false; }
         onCheckIn?.(day,slot);
+        if(bothChecked(day)){
+          celebration.dataset.fresh="true";
+          if(!chatBusy)celebrationAudio.play().catch(()=>{ /* The written message is always shown. */ });
+        }
       }
       render();
       return;
@@ -165,7 +174,10 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   });
   for (const event of ["play", "pause"]) audio.addEventListener(event, render);
   for (const event of ["timeupdate", "loadedmetadata", "emptied"]) audio.addEventListener(event, showProgress);
-  window.addEventListener("pagehide", () => audio.pause());
+  window.addEventListener("pagehide", () => {
+    audio.pause();
+    celebrationAudio.pause();
+  });
   window.addEventListener("pageshow", render);
   window.addEventListener("storage", event => {
     const slot=Object.keys(habitSlots).find(period => event.key===slotKey(finishedKey,period)||event.key===slotKey(checkInKey,period));
@@ -188,7 +200,10 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     render();
    }, setChatBusy(value) {
     chatBusy = value;
-    if (chatBusy) audio.pause();
+    if (chatBusy) {
+      audio.pause();
+      celebrationAudio.pause();
+    }
     render();
   }};
 }

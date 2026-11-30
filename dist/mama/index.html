@@ -65,7 +65,12 @@
     <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
     <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
     <p id="morningStatus" class="fine" role="status"></p>
+    <div id="morningCelebration" class="morning-celebration" hidden>
+     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
+     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
+    </div>
     <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
    </div>
   </section>
   <section id="consentPanel" class="panel">
