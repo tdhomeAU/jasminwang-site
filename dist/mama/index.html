@@ -26,7 +26,7 @@
  .task-title{font-size:19px;margin:0;color:#67364b}
  .task-progress{margin:4px 0 8px;color:#536257;line-height:1.55}
  .task-link{display:inline-flex;align-items:center;min-height:44px;color:#84405b;font-size:17px;font-weight:690;text-underline-offset:4px}
- #voicePanel,#recordsLogin,#privateArea{scroll-margin-top:14px}
+ #voicePanel,#privateArea{scroll-margin-top:14px}
  .panel{background:#fffdfd;border:1px solid #f4dce3;border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 7px 22px #884b5d0d}
  h2{font-size:21px;margin:0 0 12px}h3{font-size:18px;margin:0 0 10px}
  .muted{color:#596d62;line-height:1.75;font-size:16px}.fine{color:#607268;font-size:13px;line-height:1.6}
@@ -81,7 +81,7 @@
     </li>
     <li>
      <h3 class="task-title">记服药</h3>
-     <p id="dailyMedication" class="task-progress">按医嘱服药。用家庭口令登录后，可以记下每次已服用的药。</p>
+     <p id="dailyMedication" class="task-progress">按医生的安排服药。</p>
      <button id="recordMedication" class="secondary wide" type="button" hidden>记下这次服药</button>
     </li>
     <li>
@@ -89,8 +89,8 @@
      <a class="task-link" href="#voicePanel" data-jump>去跟小棉袄聊天 ↓</a>
     </li>
    </ol>
-   <a id="openDailyLogin" class="task-link" href="#recordsLogin">打开家庭资料库</a>
-   <p id="dailyLoginHint" class="fine">家庭口令保护聊天和健康记录。冥想和喝水打卡可以直接用，先记在这部手机上。</p>
+   <a id="openFamilyLibrary" class="task-link" href="#privateArea" data-jump hidden>查看家庭资料库</a>
+   <p id="familyLinkNotice" class="fine" role="status" hidden></p>
    <p id="dailyStatus" class="fine" role="status"></p>
    <div id="dailyControls" hidden>
     <button id="writeDailyNote" class="secondary wide" type="button">记一下今天的情况</button>
@@ -133,7 +133,7 @@
   <section id="voicePanel" class="panel">
    <h2>今天想跟我聊聊吗？</h2>
    <p class="muted">只需开始时点一次。接通后一直聊，不用每句话按按钮；说完停一停，我会接着回答，你也可以随时插话。</p>
-   <p id="chatMemoryStatus" class="fine">用家庭口令登录后，小棉袄可以接着上次的话聊。</p>
+   <p id="chatMemoryStatus" class="fine" hidden>正在打开家庭资料库…</p>
    <button id="start" class="mic" type="button">🎙️<br>开始聊天</button>
    <button id="stop" class="wide secondary" type="button" disabled>结束聊天</button>
    <p id="status" role="status">准备好时，点「开始聊天」</p>
@@ -152,16 +152,6 @@
    <h2>刚才聊到了</h2>
    <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">最近的对话文字会显示在这里；刷新页面后清空。</div>
   </section>
-  <details id="recordsLogin" class="panel">
-   <summary style="font-size:18px;font-weight:650;cursor:pointer">家庭资料库登录</summary>
-   <p class="fine">这是家人共用的资料库密码。登录后才能查看聊天和健康记录。忘记时，请设置网站的家人在 Cloudflare 的 Preview 后台换一个新口令。</p>
-   <form id="loginForm">
-    <label for="password">家庭共用口令（至少 12 个字符）</label>
-    <input id="password" type="password" autocomplete="current-password" minlength="12" required placeholder="请输入家庭口令">
-    <button class="primary wide" type="submit" style="margin-top:12px">打开郑妈妈资料库</button>
-   </form>
-   <p id="loginMessage" class="fine" role="status"></p>
-  </details>
   <div id="privateArea" hidden>
    <div class="navline"><span id="roleText" class="pill">家庭共享空间</span><button id="logout" class="secondary" type="button">退出家庭日记</button></div>
    <section class="panel" id="documentUploadPanel">

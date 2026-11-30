@@ -5,6 +5,9 @@ const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{stat
 const enc=new TextEncoder();
 const byteEqual=(a,b)=>{if(a.length!==b.length)return false;let mismatch=0;for(let i=0;i<a.length;i++)mismatch|=a[i]^b[i];return mismatch===0;};
 async function digest(s){return new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
+const familyPreviewHost="feature-mama-voice-care-v1.jasminwang-site.pages.dev";
+// Only the digest of the randomly generated 32-byte invitation belongs in source.
+const familyPreviewInviteHash=enc.encode("95b5617ad249b33ac2b7fa761ca7a7e68efd6e387544ec674f83925dbd2de92d");
 const b64url=(s)=>btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function sign(data,secret){
  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -31,6 +34,13 @@ async function identity(request,env){
  return role;
 }
 const cookie=(value,maxAge)=>`mama_session=${value}; Path=/api/mama; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+async function issueSession(env,role){
+ const maxAge=30*86400;
+ const expiry=String(Date.now()+maxAge*1000),nonce=crypto.randomUUID().replace(/-/g,"");
+ const payload=[role,expiry,nonce].join(".");
+ const token=payload+"."+await sign(payload,env.MAMA_SESSION_SECRET);
+ return json({ok:true,role},200,{"Set-Cookie":cookie(token,maxAge)});
+}
 const sameOrigin=(request)=>{const origin=request.headers.get("Origin");return !origin||origin===new URL(request.url).origin;};
 async function getBody(request,max=4000){
  const raw=await request.text();
@@ -44,14 +54,21 @@ async function recordAuth({request,env},method){
  }
  if(method!=="POST")return json({error:"请求方式不支持"},405);
  let body;try{body=await getBody(request,1000);}catch{return json({error:"请求内容无效"},400);}
+ if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"请求内容无效"},400);
  if(body.action==="logout")return json({ok:true},200,{"Set-Cookie":cookie("",0)});
+ if(body.action==="family_link"){
+  const {hostname,protocol}=new URL(request.url);
+  if(hostname!==familyPreviewHost||protocol!=="https:")return json({error:"请使用家庭专属测试链接"},403);
+  if(!sessionReady(env))return json({error:"家庭资料库暂时连不上"},503);
+  if(typeof body.invite!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.invite))return json({error:"家庭链接无效"},401);
+  const hash=Array.from(await digest(body.invite),byte=>byte.toString(16).padStart(2,"0")).join("");
+  if(!byteEqual(enc.encode(hash),familyPreviewInviteHash))return json({error:"家庭链接无效"},401);
+  return issueSession(env,"member");
+ }
  if(!config(env))return json({error:"家庭专属功能尚未配置"},503);
  if(body.action==="guest"){
   if(body.consent!==true)return json({error:"请先确认语音隐私告知"},400);
-  const expiry=String(Date.now()+30*86400000),nonce=crypto.randomUUID().replace(/-/g,"");
-  const bodypart=["guest",expiry,nonce].join(".");
-  const token=bodypart+"."+await sign(bodypart,env.MAMA_SESSION_SECRET);
-  return json({ok:true,role:"guest"},200,{"Set-Cookie":cookie(token,30*86400)});
+  return issueSession(env,"guest");
  }
  if(!householdPasswordReady(env))return json({error:"家庭资料库需要配置至少 12 个字符的口令"},503);
  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
@@ -73,10 +90,7 @@ async function recordAuth({request,env},method){
    return json({error:"口令不正确"},401);
   }
   await env.MAMA_DB.prepare("DELETE FROM mama_login_failures WHERE ip_hash=?").bind(keyhash).run();
-  const expiry=String(Date.now()+30*86400000),nonce=crypto.randomUUID().replace(/-/g,"");
-  const bodypart=[role,expiry,nonce].join(".");
-  const token=bodypart+"."+await sign(bodypart,env.MAMA_SESSION_SECRET);
-  return json({ok:true,role},200,{"Set-Cookie":cookie(token,30*86400)});
+  return await issueSession(env,role);
  }catch(e){console.error("Mama auth database unavailable",e?.name);return json({error:"登录服务尚未就绪"},503);}
 }
 const VALID_KINDS=new Set(["vitals","feeling","glucose","lipids","medication_draft","medication_taken","medication_missed","daily_note","water","meditation"]);

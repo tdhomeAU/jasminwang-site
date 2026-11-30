@@ -1,6 +1,6 @@
 import { habitSlots, morningTime, setupMorningMeditation } from "./morning.js";
 const $=id=>document.getElementById(id);
-const el={private:$("privateArea"),recordsLogin:$("recordsLogin"),status:$("status"),start:$("start"),stop:$("stop"),role:$("roleText"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),manual:$("manualPanel"),consent:$("consent"),memoryItems:$("memoryItems"),memoryForm:$("memoryForm"),memoryText:$("memoryText"),memoryKind:$("memoryKind"),memoryPreview:$("memoryPreview"),memorySave:$("memorySave"),memoryCancel:$("memoryCancel"),chatArchiveItems:$("chatArchiveItems")};
+const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),manual:$("manualPanel"),consent:$("consent"),memoryItems:$("memoryItems"),memoryForm:$("memoryForm"),memoryText:$("memoryText"),memoryKind:$("memoryKind"),memoryPreview:$("memoryPreview"),memorySave:$("memorySave"),memoryCancel:$("memoryCancel"),chatArchiveItems:$("chatArchiveItems")};
 let role=null,active=null,pending=null,memoryDraft=null,saving=false,audioContext=null;
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const localClock=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -35,29 +35,40 @@ async function api(path,method="GET",body){
 }
 async function init(){
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
+ const linkOptions=new URLSearchParams(location.hash.slice(1));
+ const invite=linkOptions.get("family");
+ if(invite!==null){
+  try{
+   await api("auth","POST",{action:"family_link",invite});
+   linkOptions.delete("family");
+   const remaining=linkOptions.toString();
+   history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
+   showPrivate();
+   return;
+  }catch{
+   const notice=$("familyLinkNotice");
+   notice.hidden=false;
+   notice.textContent="家庭链接暂时打不开。可以重新打开家人发给你的专属链接再试。";
+  }
+ }
  try{const session=await api("auth");
-  if(session.ready&&session.familyLoginReady===false)$("loginMessage").textContent="家庭资料库的口令还没配置好，冥想和喝水可以先用。";
-  if(session.authenticated&&session.role==="member")await showPrivate(session.role);
+  if(session.authenticated&&session.role==="member"){ $("familyLinkNotice").hidden=true;showPrivate(); }
   else if(session.authenticated&&session.role==="guest"){role="guest";el.consent.checked=true;}
   else if(!session.ready)status("语音服务还没有配置好，请稍后联系家人。",true);
  }catch{status("还不能连接到家庭服务，请稍后再试。",true);}
 }
-async function showPrivate(userRole){
- role=userRole;el.private.hidden=false;el.recordsLogin.hidden=true;
- $("dailyLoginHint").hidden=true;
+function showPrivate(){
+ role="member";
+ el.private.hidden=false;
  $("dailyControls").hidden=false;
  $("recordMedication").hidden=false;
- $("openDailyLogin").textContent="查看家庭资料库";
- $("openDailyLogin").href="#privateArea";
- el.role.textContent="家庭共享空间";
- await Promise.all([refresh(),refreshMemory(),refreshArchive(),refreshAndSyncDaily()]);
+ $("openFamilyLibrary").hidden=false;
+ $("chatMemoryStatus").hidden=false;
+ refresh();
+ refreshMemory();
+ refreshArchive();
+ refreshAndSyncDaily();
 }
-$("loginForm").addEventListener("submit",async event=>{
- event.preventDefault();
- $("loginMessage").textContent="正在验证…";
- try{const res=await api("auth","POST",{password:$("password").value});$("password").value="";await showPrivate(res.role);}
- catch(error){$("loginMessage").textContent=error.message;}
-});
 $("logout").addEventListener("click",async()=>{
  stopVoice();
  await api("auth","POST",{action:"logout"}).catch(()=>{});
@@ -216,13 +227,6 @@ for(const link of document.querySelectorAll("[data-jump]")){
   jumpTo($(link.hash.slice(1)));
  });
 }
-$("openDailyLogin").addEventListener("click",event=>{
- event.preventDefault();
- if(role==="member"){jumpTo(el.private);return;}
- el.recordsLogin.open=true;
- jumpTo(el.recordsLogin);
- $("password").focus({preventScroll:true});
-});
 meditationRetry.addEventListener("click",refreshAndSyncDaily);
 async function syncWater(day,slot){
  const recordedAt=waterTime(day,slot);
@@ -417,6 +421,7 @@ async function startVoice(){
    audioUnlock=audioContext.resume();
   }
  }catch(error){console.info("Web Audio output unlock unavailable",error?.name);}
+ await initialSession;
  if(!role){
   try{const session=await api("auth","POST",{action:"guest",consent:true});role=session.role;try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
   catch(error){status("暂时不能开始聊天："+error.message,true);return;}
@@ -611,4 +616,4 @@ el.stop.addEventListener("click",()=>{
  if(lines.length)showDailyNote(lines,!pending);
 });
 window.addEventListener("pagehide",()=>stopVoice("已结束。"));
-init();
+const initialSession=init();
