@@ -83,6 +83,36 @@
    <audio id="remoteAudio" autoplay playsinline controls aria-label="听小棉袄的语音回复" style="width:100%;margin-top:10px"></audio>
    <p class="fine">小棉袄会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
   </section>
+  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
+   <h2 id="dailyTitle">今天的小记录</h2>
+   <p id="dailyLoginHint" class="muted">打开家庭资料库，就可以和家人一起看每天的记录。<a id="openDailyLogin" href="#recordsLogin">用家庭口令登录</a></p>
+   <div id="dailyControls" hidden>
+    <p class="fine">冥想听完后点「今天打卡」，这里也会记下来。饮水、服药请按医生给你的安排。</p>
+    <p id="dailyMeditation" class="muted">冥想 · 正在读取</p>
+    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>同步今天的冥想打卡</button>
+    <div class="row">
+     <button id="recordWater" class="secondary grow" type="button" disabled>记下喝过水</button>
+     <button id="recordMedication" class="secondary grow" type="button">记下这次服药</button>
+    </div>
+    <p id="dailyMedication" class="fine"></p>
+    <button id="writeDailyNote" class="secondary wide" type="button">记一下今天的情况</button>
+    <p id="dailyStatus" class="fine" role="status"></p>
+    <form id="dailyNoteForm" hidden>
+     <label for="dailyNoteText">今天的情况</label>
+     <textarea id="dailyNoteText" rows="4" maxlength="1000" required placeholder="可以记下睡眠、胃口、心情，或今天做过的康复练习。"></textarea>
+     <p id="dailyNoteSource" class="fine">请先核对内容，再保存到家庭资料库。</p>
+     <div class="row"><button id="saveDailyNote" class="primary grow" type="submit">确认并保存</button><button id="discardDailyNote" class="secondary grow" type="button">关闭</button></div>
+    </form>
+   </div>
+  </section>
+  <section id="pendingSection" class="panel" hidden>
+   <h2>帮你记下这一条，好吗？</h2>
+   <div class="pending">
+    <div id="pendingText" class="big"></div>
+    <p id="pendingHelp" class="fine"></p>
+    <div class="row"><button id="confirm" type="button" class="primary grow">确认保存</button><button id="discard" class="secondary grow" type="button">不保存</button></div>
+   </div>
+  </section>
   <section id="wordsSection" class="panel">
    <h2>刚才聊到了</h2>
    <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">最近的对话文字会显示在这里；刷新页面后清空。</div>
@@ -107,14 +137,6 @@
     <div class="navline"><h2>妈妈说过的话</h2><button id="refreshArchive" class="secondary" type="button">刷新</button></div>
     <p class="fine">家庭成员登录后，语音识别出的妈妈原话会自动归档，并标注时间。不会保存录音或 AI 回复；识别可能有误，可以删除不准确的内容。</p>
     <div id="chatArchiveItems" class="muted">还没有聊天归档。</div>
-   </section>
-   <section id="pendingSection" class="panel" hidden>
-    <h2>帮你记下这一条，好吗？</h2>
-    <div class="pending">
-     <div id="pendingText" class="big"></div>
-     <p class="fine">这是根据语音识别的草稿，可能有错。请核对后再确认，或者直接说“确认记录”“取消记录”。</p>
-     <div class="row"><button id="confirm" type="button" class="primary grow">确认保存</button><button id="discard" class="secondary grow" type="button">不保存</button></div>
-    </div>
    </section>
    <section class="panel">
     <div class="navline"><h2>已确认的健康记录</h2><button id="refresh" class="secondary" type="button">刷新</button></div>

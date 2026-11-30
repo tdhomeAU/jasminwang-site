@@ -72,9 +72,13 @@ async function recordAuth({request,env},method){
   return json({ok:true,role},200,{"Set-Cookie":cookie(token,30*86400)});
  }catch(e){console.error("Mama auth database unavailable",e?.name);return json({error:"登录服务尚未就绪"},503);}
 }
-const VALID_KINDS=new Set(["vitals","feeling","glucose","lipids","medication_draft","medication_taken","medication_missed"]);
+const VALID_KINDS=new Set(["vitals","feeling","glucose","lipids","medication_draft","medication_taken","medication_missed","daily_note","water","meditation"]);
+const DAILY_CHECK_INS=Object.freeze({water:"本人报告今天喝过水。",meditation:"听完今天的晨间冥想并主动打卡。"});
+const beijingDay=timestamp=>new Date(timestamp+8*60*60*1000).toISOString().slice(0,10);
+const beijingDayStart=timestamp=>new Date(beijingDay(timestamp)+"T00:00:00+08:00").toISOString();
 function validateRecord(body){
  if(!body||!VALID_KINDS.has(body.kind)||typeof body.text!=="string")return null;
+ if((body.kind==="daily_note"||Object.hasOwn(DAILY_CHECK_INS,body.kind))&&body.confirmed!==true)return null;
  const text=body.text.trim();
  if(!text||text.length>1000)return null;
  const payload={text,confirmed:true,source:"self_report",notes:"非医学诊断；未经医护核实"};
@@ -100,16 +104,31 @@ async function recordRecords({request,env},method,role){
  if(role!=="member")return json({error:"家庭记录需要家庭口令验证"},403);
  if(method==="GET"){
   try{
+   if(new URL(request.url).searchParams.get("view")==="today"){
+    const rows=await env.MAMA_DB.prepare("SELECT kind, MAX(created_at) AS created_at FROM mama_health_records WHERE created_at >= ? AND kind IN ('water','meditation','medication_taken','daily_note') GROUP BY kind").bind(beijingDayStart(Date.now())).all();
+    return json({latest:Object.fromEntries((rows.results||[]).map(row=>[row.kind,row.created_at]))});
+   }
    const rows=await env.MAMA_DB.prepare("SELECT id,kind,content,created_at FROM mama_health_records ORDER BY created_at DESC LIMIT 100").all();
    return json({records:(rows.results||[]).map(r=>({...r,content:JSON.parse(r.content)}))});
   }catch{return json({error:"记录尚不可读取"},503);}
  }
  if(method!=="POST"||role!=="member")return json({error:"此账号没有记录权限"},403);
  let body;try{body=await getBody(request);}catch{return json({error:"记录格式无效"},400);}
+ const habit=Object.hasOwn(DAILY_CHECK_INS,body?.kind);
+ if(habit)body={...body,text:DAILY_CHECK_INS[body.kind]};
  const payload=validateRecord(body);
  if(!payload)return json({error:"数据需要再次核对"},422);
  try{
-  const id=crypto.randomUUID(),now=new Date().toISOString();
+  const timestamp=Date.now();
+  const now=new Date(timestamp).toISOString();
+  if(habit){
+   const day=beijingDay(timestamp);
+   if(body.day!==day)return json({error:"日期已经变化，请刷新后再记录"},409);
+   const id=body.kind+"-"+day;
+   await env.MAMA_DB.prepare("INSERT INTO mama_health_records(id,kind,content,created_at) VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING").bind(id,body.kind,JSON.stringify(payload),now).run();
+   return json({ok:true});
+  }
+  const id=crypto.randomUUID();
   await env.MAMA_DB.prepare("INSERT INTO mama_health_records(id,kind,content,created_at) VALUES (?,?,?,?)").bind(id,body.kind,JSON.stringify(payload),now).run();
   return json({ok:true,record:{id,kind:body.kind,content:payload,created_at:now}},201);
  }catch{return json({error:"保存失败，请重试"},503);}

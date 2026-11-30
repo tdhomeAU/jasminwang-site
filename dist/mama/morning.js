@@ -9,7 +9,7 @@ export function morningTime(date = new Date()) {
   return {day: [parts.year, parts.month, parts.day].join("-"), hour, open: hour >= 5 && hour < 12};
 }
 
-export function setupMorningMeditation() {
+export function setupMorningMeditation({onCheckIn} = {}) {
   const card = document.getElementById("morning");
   const audio = document.getElementById("morningAudio");
   const button = document.getElementById("morningPlay");
@@ -110,6 +110,7 @@ export function setupMorningMeditation() {
         checkedIn = day;
         checkInSaved = true;
         try { localStorage.setItem(checkInKey, day); } catch { checkInSaved = false; }
+        onCheckIn?.(day);
       }
       render();
       return;
@@ -149,7 +150,7 @@ export function setupMorningMeditation() {
   });
   window.setInterval(render, 15000);
   render();
-  return {setChatBusy(value) {
+  return {hasCheckIn(day) { return checkedIn === day; }, setChatBusy(value) {
     chatBusy = value;
     if (chatBusy) audio.pause();
     render();
