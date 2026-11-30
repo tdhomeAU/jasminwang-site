@@ -14,7 +14,7 @@ const testDb={prepare(){return{bind(){return this;},async run(){return{success:t
 test("empty setup reports unauthenticated without exposing private records",async()=>{
  const response=await invoke("auth");
  assert.equal(response.status,200);
- assert.deepEqual(await response.json(),{authenticated:false,role:null,ready:false});
+ assert.deepEqual(await response.json(),{authenticated:false,role:null,ready:false,familyLoginReady:false});
 });
 
 test("login fails closed until the shared household password and database are configured",async()=>{
@@ -29,7 +29,7 @@ test("one shared household password authenticates members with full private acce
  assert.deepEqual(await login.json(),{ok:true,role:"member"});
  const cookie=login.headers.get("Set-Cookie").split(";")[0];
  const session=await invoke("auth","GET",undefined,env,cookie);
- assert.deepEqual(await session.json(),{authenticated:true,role:"member",ready:true});
+ assert.deepEqual(await session.json(),{authenticated:true,role:"member",ready:true,familyLoginReady:true});
  const saved=await invoke("records","POST",{kind:"feeling",text:"虚构测试：今天精神不错"},env,cookie);
  assert.equal(saved.status,201);
 });
@@ -43,7 +43,7 @@ test("guest can enter voice chat without gaining health-record access",async()=>
  assert.deepEqual(await login.json(),{ok:true,role:"guest"});
  const cookie=login.headers.get("Set-Cookie").split(";")[0];
  const session=await invoke("auth","GET",undefined,env,cookie);
- assert.deepEqual(await session.json(),{authenticated:true,role:"guest",ready:true});
+ assert.deepEqual(await session.json(),{authenticated:true,role:"guest",ready:true,familyLoginReady:false});
  const records=await invoke("records","GET",undefined,env,cookie);
  assert.equal(records.status,403);
  const save=await invoke("records","POST",{kind:"feeling",text:"虚构测试"},env,cookie);

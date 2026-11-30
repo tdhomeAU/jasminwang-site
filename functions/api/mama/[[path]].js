@@ -12,6 +12,10 @@ async function sign(data,secret){
  return b64url(String.fromCharCode(...new Uint8Array(sig)));
 }
 function sharedPassword(env){return env.MAMA_SHARED_PASSWORD||env.MAMA_MOTHER_PASSWORD||"";}
+function householdPasswordReady(env){
+ const length=sharedPassword(env).length;
+ return length>=12&&length<=180;
+}
 function sessionReady(env){return Boolean(env.MAMA_DB && env.MAMA_SESSION_SECRET);}
 function voiceReady(env){return Boolean(sessionReady(env)&&env.MAMA_QWEN_API_KEY&&env.MAMA_QWEN_WORKSPACE_ID);}
 function config(env){return voiceReady(env);}
@@ -34,7 +38,10 @@ async function getBody(request,max=4000){
  return JSON.parse(raw);
 }
 async function recordAuth({request,env},method){
- if(method==="GET"){const role=await identity(request,env);return json({authenticated:!!role,role,ready:config(env)});}
+ if(method==="GET"){
+  const role=await identity(request,env);
+  return json({authenticated:!!role,role,ready:config(env),familyLoginReady:householdPasswordReady(env)});
+ }
  if(method!=="POST")return json({error:"请求方式不支持"},405);
  let body;try{body=await getBody(request,1000);}catch{return json({error:"请求内容无效"},400);}
  if(body.action==="logout")return json({ok:true},200,{"Set-Cookie":cookie("",0)});
@@ -46,7 +53,7 @@ async function recordAuth({request,env},method){
   const token=bodypart+"."+await sign(bodypart,env.MAMA_SESSION_SECRET);
   return json({ok:true,role:"guest"},200,{"Set-Cookie":cookie(token,30*86400)});
  }
- if(!sharedPassword(env))return json({error:"家庭记录口令尚未配置"},503);
+ if(!householdPasswordReady(env))return json({error:"家庭资料库需要配置至少 12 个字符的口令"},503);
  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
  const keyhash=Array.from(await digest(env.MAMA_SESSION_SECRET+"|"+ip),x=>x.toString(16).padStart(2,"0")).join("");
  try{
@@ -144,7 +151,13 @@ async function recordRecords({request,env},method,role){
   if(habit){
    const day=beijingDay(timestamp);
    if(body.day!==day)return json({error:"日期已经变化，请刷新后再记录"},409);
-   const hour=new Date(timestamp+8*60*60*1000).getUTCHours();
+   let occurredAt=timestamp;
+   if(body.kind==="water"&&body.recordedAt!==undefined){
+    if(!Number.isSafeInteger(body.recordedAt)||body.recordedAt<0||body.recordedAt>timestamp+60_000||
+     beijingDay(body.recordedAt)!==day)return json({error:"这条喝水记录的时间无效"},422);
+    occurredAt=Math.min(body.recordedAt,timestamp);
+   }
+   const hour=new Date(occurredAt+8*60*60*1000).getUTCHours();
    const morning=body.slot==="morning";
    if(hour<(morning?5:18)||(body.kind==="water"&&morning&&hour>=12)){
     return json({error:"现在还不能记录这个时段"},409);
@@ -164,7 +177,7 @@ async function recordRecords({request,env},method,role){
          WHEN strftime('%H', created_at, '+8 hours') BETWEEN '05' AND '11' THEN 'morning'
        END
      ) ON CONFLICT(id) DO NOTHING
-   `).bind(id,body.kind,JSON.stringify(payload),now,previousId,body.slot).run();
+   `).bind(id,body.kind,JSON.stringify(payload),new Date(occurredAt).toISOString(),previousId,body.slot).run();
    return json({ok:true});
   }
   const id=crypto.randomUUID();

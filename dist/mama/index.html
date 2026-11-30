@@ -10,9 +10,23 @@
  <style>
  :root{color-scheme:light;font-family:system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;color:#563943;background:#fff8f8}
  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffdce7 0,transparent 65%),linear-gradient(180deg,#fff0f4,#fffaf7 360px)}
- .shell{max-width:750px;margin:auto;padding:18px 16px 64px}.hero{display:block;padding:4px 6px 18px;text-align:left}
- .hero-copy{position:relative;z-index:1}.eyebrow{color:#a56779;font-size:14px;letter-spacing:.04em}.hero h1{font-size:clamp(27px,7vw,38px);line-height:1.2;margin:8px 0;color:#87445c}.hero p{line-height:1.7;font-size:17px;color:#805e69;margin:7px 0}.hero .affirmation{font-size:16px;color:#a05c75}
- .portrait{height:clamp(310px,105vw,470px);width:min(100%,520px);margin:4px auto 0;overflow:hidden;position:relative;pointer-events:none}.portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 24%}.portrait:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#fff0f4 0%,transparent 15%,transparent 85%,#fff0f4 100%),linear-gradient(180deg,#fff0f4 0%,transparent 13%,transparent 82%,#fffaf7 100%)}
+ .shell{max-width:750px;margin:auto;padding:18px 16px 64px}
+ .hero{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 4px 4px}
+ .hero h1{font-size:clamp(25px,6vw,38px);line-height:1.25;margin:4px 0;color:#87445c}
+ .hero p{line-height:1.5;font-size:17px;color:#805e69;margin:4px 0}
+ .portrait{flex:0 0 clamp(50px,14vw,84px);aspect-ratio:1;overflow:hidden;border-radius:50%;border:3px solid #fff5f7}
+ .portrait img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 24%}
+ .today-date{display:block;color:#73384e;font-variant-numeric:tabular-nums}
+ .today-weekday{font-size:clamp(40px,11vw,62px);font-weight:740;line-height:1.13;display:block}
+ .today-date-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-top:5px;font-size:19px}
+ #todayEnglish{color:#79505f;font-size:16px}
+ #dailyTitle{margin:21px 0 4px;font-size:24px;color:#563943}
+ .task-list{list-style:none;margin:0;padding:0}
+ .task-list li{padding:14px 0;border-bottom:1px solid #f3dfe4}
+ .task-title{font-size:19px;margin:0;color:#67364b}
+ .task-progress{margin:4px 0 8px;color:#536257;line-height:1.55}
+ .task-link{display:inline-flex;align-items:center;min-height:44px;color:#84405b;font-size:17px;font-weight:690;text-underline-offset:4px}
+ #voicePanel,#recordsLogin,#privateArea{scroll-margin-top:14px}
  .panel{background:#fffdfd;border:1px solid #f4dce3;border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 7px 22px #884b5d0d}
  h2{font-size:21px;margin:0 0 12px}h3{font-size:18px;margin:0 0 10px}
  .muted{color:#596d62;line-height:1.75;font-size:16px}.fine{color:#607268;font-size:13px;line-height:1.6}
@@ -34,22 +48,60 @@
  .error{color:#a12b2b}.success{color:#28734f}.navline{display:flex;justify-content:space-between;align-items:center;gap:10px}
  [hidden]{display:none!important}
  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
- @media(max-width:380px){.shell{padding-inline:12px}.portrait{height:340px}.hero h1{font-size:27px}.hero p{font-size:16px}}
- @media(min-width:700px){.hero{padding-top:8px}.hero-copy{text-align:center;max-width:620px;margin:0 auto}.portrait{height:440px}}
+ @media(max-width:380px){.shell{padding-inline:12px}.hero p{font-size:16px}}
  </style>
 </head>
 <body>
  <main class="shell">
   <header class="hero">
    <div class="hero-copy">
-    <div class="eyebrow">给郑妈妈的温柔小天地</div>
     <h1>🌷 郑妈妈的小棉袄</h1>
     <p id="dailyWelcome">欢迎回来，郑妈妈。</p>
-    <p class="affirmation">今天也按自己的节奏，过喜欢的生活。想说什么，我都在这儿听。</p>
-    <span class="pill">语音不会由本网页录音保存</span>
    </div>
    <div class="portrait"><img src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
   </header>
+  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
+   <time id="todayDate" class="today-date">
+    <span id="todayWeekday" class="today-weekday">今天</span>
+    <span class="today-date-line"><span id="todayChinese"></span><span id="todayEnglish" lang="en"></span></span>
+   </time>
+   <h2 id="dailyTitle">今天的任务</h2>
+   <ol class="task-list">
+    <li>
+     <h3 class="task-title">听冥想</h3>
+     <p id="dailyMeditation" class="task-progress">上午、晚上各一次</p>
+     <a class="task-link" href="#morning" data-jump>去听冥想 ↓</a>
+     <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>同步今天的冥想打卡</button>
+    </li>
+    <li>
+     <h3 class="task-title">记喝水</h3>
+     <p id="dailyWater" class="task-progress">上午、晚上各记一次</p>
+     <button id="recordWater" class="secondary wide" type="button" disabled>记下喝过水</button>
+     <p id="dailyWaterStatus" class="fine" role="status"></p>
+    </li>
+    <li>
+     <h3 class="task-title">记服药</h3>
+     <p id="dailyMedication" class="task-progress">按医嘱服药。用家庭口令登录后，可以记下每次已服用的药。</p>
+     <button id="recordMedication" class="secondary wide" type="button" hidden>记下这次服药</button>
+    </li>
+    <li>
+     <h3 class="task-title">聊聊今天</h3>
+     <a class="task-link" href="#voicePanel" data-jump>去跟小棉袄聊天 ↓</a>
+    </li>
+   </ol>
+   <a id="openDailyLogin" class="task-link" href="#recordsLogin">打开家庭资料库</a>
+   <p id="dailyLoginHint" class="fine">家庭口令保护聊天和健康记录。冥想和喝水打卡可以直接用，先记在这部手机上。</p>
+   <p id="dailyStatus" class="fine" role="status"></p>
+   <div id="dailyControls" hidden>
+    <button id="writeDailyNote" class="secondary wide" type="button">记一下今天的情况</button>
+    <form id="dailyNoteForm" hidden>
+     <label for="dailyNoteText">今天的情况</label>
+     <textarea id="dailyNoteText" rows="4" maxlength="1000" required placeholder="可以记下睡眠、胃口、心情，或今天做过的康复练习。"></textarea>
+     <p id="dailyNoteSource" class="fine">请先核对内容，再保存到家庭资料库。</p>
+     <div class="row"><button id="saveDailyNote" class="primary grow" type="submit">确认并保存</button><button id="discardDailyNote" class="secondary grow" type="button">关闭</button></div>
+    </form>
+   </div>
+  </section>
   <section id="morning" class="panel morning" aria-labelledby="morningTitle">
    <div class="morning-cover" aria-hidden="true">
     <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
@@ -88,29 +140,6 @@
    <audio id="remoteAudio" autoplay playsinline controls aria-label="听小棉袄的语音回复" style="width:100%;margin-top:10px"></audio>
    <p class="fine">小棉袄会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
   </section>
-  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
-   <h2 id="dailyTitle">今天的小记录</h2>
-   <p id="dailyLoginHint" class="muted">打开家庭资料库，就可以和家人一起看每天的记录。<a id="openDailyLogin" href="#recordsLogin">用家庭口令登录</a></p>
-   <div id="dailyControls" hidden>
-    <p class="fine">冥想和喝水可以上午、晚上各记一次。饮水、服药请按医生给你的安排。</p>
-    <p id="dailyMeditation" class="muted">冥想 · 正在读取</p>
-    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>同步今天的冥想打卡</button>
-    <p id="dailyWater" class="muted">喝水 · 正在读取</p>
-    <div class="row">
-     <button id="recordWater" class="secondary grow" type="button" disabled>记下喝过水</button>
-     <button id="recordMedication" class="secondary grow" type="button">记下这次服药</button>
-    </div>
-    <p id="dailyMedication" class="fine"></p>
-    <button id="writeDailyNote" class="secondary wide" type="button">记一下今天的情况</button>
-    <p id="dailyStatus" class="fine" role="status"></p>
-    <form id="dailyNoteForm" hidden>
-     <label for="dailyNoteText">今天的情况</label>
-     <textarea id="dailyNoteText" rows="4" maxlength="1000" required placeholder="可以记下睡眠、胃口、心情，或今天做过的康复练习。"></textarea>
-     <p id="dailyNoteSource" class="fine">请先核对内容，再保存到家庭资料库。</p>
-     <div class="row"><button id="saveDailyNote" class="primary grow" type="submit">确认并保存</button><button id="discardDailyNote" class="secondary grow" type="button">关闭</button></div>
-    </form>
-   </div>
-  </section>
   <section id="pendingSection" class="panel" hidden>
    <h2>帮你记下这一条，好吗？</h2>
    <div class="pending">
@@ -124,8 +153,8 @@
    <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">最近的对话文字会显示在这里；刷新页面后清空。</div>
   </section>
   <details id="recordsLogin" class="panel">
-   <summary style="font-size:18px;font-weight:650;cursor:pointer">郑妈妈资料库（家庭口令）</summary>
-   <p class="fine">家庭口令用于查看、删除聊天归档和管理健康资料。登录后，妈妈的语音识别文字会自动归档；访客语音不会保存。</p>
+   <summary style="font-size:18px;font-weight:650;cursor:pointer">家庭资料库登录</summary>
+   <p class="fine">这是家人共用的资料库密码。登录后才能查看聊天和健康记录。忘记时，请设置网站的家人在 Cloudflare 的 Preview 后台换一个新口令。</p>
    <form id="loginForm">
     <label for="password">家庭共用口令（至少 12 个字符）</label>
     <input id="password" type="password" autocomplete="current-password" minlength="12" required placeholder="请输入家庭口令">
