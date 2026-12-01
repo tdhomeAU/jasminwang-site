@@ -344,7 +344,13 @@ async function realtimeSdp({request,env},role){
   }
   const sdp=await answer.text();
   await env.MAMA_DB.prepare("INSERT INTO mama_voice_sessions(id,day,created_at) VALUES (?,?,?)").bind(crypto.randomUUID(),today,new Date().toISOString()).run();
-  return new Response(sdp,{headers:{"Content-Type":"application/sdp","Cache-Control":"no-store"}});
+  const headers={"Content-Type":"application/sdp","Cache-Control":"no-store","X-Mama-Realtime-Model":model};
+  const voice=env.MAMA_QWEN_FAMILY_VOICE;
+  if(role==="member"&&model==="qwen3.8-omni-flash-realtime"&&new URL(request.url).hostname===familyPreviewHost&&
+   typeof voice==="string"&&/^qwen-omni-vc-[A-Za-z0-9_-]{1,100}$/.test(voice)){
+   headers["X-Mama-Family-Voice"]=voice;
+  }
+  return new Response(sdp,{headers});
  }catch(e){console.error("Mama SDP unavailable",e?.name);return json({error:"语音服务暂时无法连接"},503);}
 }
 export async function onRequest(context){

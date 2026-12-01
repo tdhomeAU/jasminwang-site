@@ -1,6 +1,6 @@
 # 郑妈妈的小棉袄 — V1 私人测试版
 
-> **状态（2026-11-27）：** Preview 已配置 D1、百炼 API Key、Workspace ID、家庭记录口令和会话签名 Secret；手机曾实测可听到 AI 回复，桌面端仍有播放问题。接话静音阈值为 1600ms，每日成功连接阈值为 30 次（不是费用上限）。本次分支加入家庭成员语音文字自动归档；首次由家庭成员打开资料库时，API 会仅在该 Preview 分支创建所需 D1 表。医院文件/Google Drive 尚未接入。跨境/数据位置和知情同意核查未完成，仅用虚构资料。仅开发分支，不会合并到正式网站。
+> **状态（2026-12-01）：** Preview 已配置 D1、百炼 API Key、Workspace ID、家庭记录口令和会话签名 Secret；手机曾实测可听到 AI 回复，桌面端仍有播放问题。静音等待设为 1050ms，每日成功连接阈值为 30 次（不是费用上限）。家庭成员语音文字自动归档；首次由家庭成员打开资料库时，API 会仅在该 Preview 分支创建所需 D1 表。医院文件/Google Drive 尚未接入。跨境/数据位置和知情同意核查未完成，仅用虚构资料。仅开发分支，不会合并到正式网站。
 > 仅供家庭使用。**不要在安装、储存位置、隐私授权和安全检查完成前录入真实医疗资料。**
 
 ## 范围
@@ -36,6 +36,7 @@
 | `MAMA_QWEN_API_KEY` | Secret | 阿里云百炼**北京区域**密钥 |
 | `MAMA_QWEN_WORKSPACE_ID` | Variable | 百炼北京工作空间 ID，不是 API Key |
 | `MAMA_QWEN_MODEL_ID` | 可选 Variable | 仅允许 `qwen3.8-omni-flash-realtime` 或 `qwen-audio-3.1-realtime-flash`；默认前者 |
+| `MAMA_QWEN_FAMILY_VOICE` | 可选 Variable | 百炼复刻时返回的 `qwen-omni-vc-…` 音色 ID；只应用于固定 Preview 域名上的家庭会话，且必须与北京工作空间及 `qwen3.8-omni-flash-realtime` 模型匹配 |
 
 阿里云北京模型通过 WebRTC，由后端转发 SDP。访客语音会话最多保留 30 天的签名会话状态；首次语音前必须确认隐私告知。家庭邀请只在开发分支的固定 Preview 域名有效。明文邀请只放在专属链接的片段中，服务端只校验哈希；打开后网页会从地址栏移除邀请。原始链接只发给家人。普通 Preview URL 公开可访问，知道链接的人都能尝试使用聊天；当前按每天最多 30 次成功连接限制，不是金额上限。
 请在阿里云控制台配置用量告警/预算策略。应用按每天最多 30 次连接保护，没有单次通话时长上限，也没有人民币硬预算上限。百炼控制台的“免费额度用完即停”应继续开启；连接次数上限不是金额上限。
@@ -43,7 +44,8 @@
 ### 当前官方接入与费用核查（2026-11-22）
 
 - 默认模型 ID：`qwen3.8-omni-flash-realtime`；北京域名：`{WorkspaceId}.cn-beijing.maas.aliyuncs.com`；路径：`POST /api/v1/webrtc/realtime?model=...`，`Authorization: Bearer <API_KEY>`，`Content-Type: application/sdp`，请求/响应均为 SDP。配置仅允许此模型或旧版 `qwen-audio-3.1-realtime-flash`。
-- WebRTC 通过服务端转发 Offer/Answer，API Key 不能进入浏览器。Omni 支持普通话、WebRTC、连续对话、`server_vad`，设置 3000ms 静音等待以减少妈妈停顿时被打断；模型 VAD 的实际体验仍需手机验证。
+- WebRTC 通过服务端转发 Offer/Answer，API Key 不能进入浏览器。Qwen3.8 Omni 默认用 `semantic_vad` 判断话是否说完，静音参数为 1050ms，需在手机实测短停顿、接话和插话。聊天会使用页面已经加载的近期记录，无需在连接后再等一次资料库查询。
+- 家庭专属音色需在百炼单独创建后配置。建议使用单人、无配乐的 10–20 秒普通话原声。用 `qwen-voice-enrollment` 创建，目标模型选 `qwen3.8-omni-flash-realtime`，正常复刻模式为 `voice_clone_mode: normal`。没有配置或音色被拒绝时使用 Tina。百炼标价为 ¥0.01/次成功创建，另计后续模型调用。参考：[Omni 声音复刻指南](https://help.aliyun.com/zh/model-studio/qwen-omni-voice-cloning-user-guide)。
 - 百炼控制台在 2026-11-22 显示 `qwen3.8-omni-flash-realtime` 尚有 100 万免费 Token，有效期截至页面所示日期；旧版 Audio 3.1 没有剩余额度。全局“免费额度用完即停”保持开启，不关闭。
 - 官方北京按百万 Token 单价：文本输入 ¥1.5、音频输入 ¥6、文本输出 ¥4.5、音频输出 ¥12；音频按每秒 12.5 Token 计，不足一秒按一秒。免费额度用尽后，如全局停用规则生效，调用应停止；不可把每天 30 次连接当成人民币预算上限。
 - 多轮上下文会重复计入后续输入，输出文本+音频时文本输出不重复计价。无法仅凭通话分钟数精确保证费用；用量会随对话内容与轮数变化。当前应用不设通话时长上限，每日 30 次连接限制不是金额上限。

@@ -172,6 +172,26 @@ test("unsupported realtime model IDs are rejected before contacting the provider
  assert.equal(called,false);
 });
 
+test("only the family Preview on Qwen Omni receives the configured cloned voice",async t=>{
+ const voice="qwen-omni-vc-localtest-voice-20261201000000000-aaaa";
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_QWEN_FAMILY_VOICE:voice};
+ const family="https://feature-mama-voice-care-v1.jasminwang-site.pages.dev";
+ const cookieFor=async body=>(await invoke("auth","POST",body,env)).headers.get("Set-Cookie").split(";")[0];
+ const member=await cookieFor({password:env.MAMA_MOTHER_PASSWORD});
+ const guest=await cookieFor({action:"guest",consent:true});
+ t.mock.method(globalThis,"fetch",async()=>new Response("v=0\r\nanswer-sdp"));
+ const sdp=(host,cookie,settings=env)=>onRequest({env:settings,request:new Request(host+"/api/mama/sdp",{
+  method:"POST",headers:{Origin:host,Cookie:cookie},body:"v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8)
+ })});
+ const enabled=await sdp(family,member);
+ assert.equal(enabled.headers.get("X-Mama-Family-Voice"),voice);
+ assert.equal(enabled.headers.get("X-Mama-Realtime-Model"),"qwen3.8-omni-flash-realtime");
+ assert.equal((await sdp(family,guest)).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(base,member)).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(family,member,{...env,MAMA_QWEN_MODEL_ID:"qwen-audio-3.1-realtime-flash"})).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(family,member,{...env,MAMA_QWEN_FAMILY_VOICE:"invalid voice"})).headers.get("X-Mama-Family-Voice"),null);
+});
+
 test("provider free-tier exhaustion is reported separately from a generic connection error",async t=>{
  const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
  const login=await invoke("auth","POST",{action:"guest",consent:true},env);

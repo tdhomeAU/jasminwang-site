@@ -3,6 +3,7 @@ import { setupDashboard } from "./dashboard.js";
 const $=id=>document.getElementById(id);
 const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),consent:$("consent"),chatArchiveItems:$("chatArchiveItems")};
 let role=null,active=null,pending=null,saving=false,audioContext=null;
+let recentRecords=[],recentArchive=[];
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
@@ -73,10 +74,10 @@ $("logout").addEventListener("click",async()=>{
 async function refreshArchive(){
  if(!el.chatArchiveItems)return;
  try{
-  const data=await api("archive");el.chatArchiveItems.replaceChildren();
+  const data=await api("archive");recentArchive=data.items||[];el.chatArchiveItems.replaceChildren();
   $("chatMemoryStatus").textContent="家庭资料库已连接。聊天文字会保存，下次聊天可以接着聊。";
-  if(!data.items?.length){el.chatArchiveItems.textContent="还没有聊天记录。";return;}
-  data.items.forEach(item=>{
+  if(!recentArchive.length){el.chatArchiveItems.textContent="还没有聊天记录。";return;}
+  recentArchive.forEach(item=>{
    const card=document.createElement("article");card.className="record";
    const stamp=document.createElement("small");stamp.textContent=tz.format(new Date(item.created_at))+"（北京时间） · 妈妈口述（语音识别文字）";
    const content=document.createElement("div");content.textContent=item.content;
@@ -105,9 +106,9 @@ function titleFor(record){
 
 async function refresh(){
  try{
-  const data=await api("records");el.records.replaceChildren();
-  if(!data.records?.length){el.records.textContent="还没有记录。";return;}
-  data.records.forEach(r=>{
+  const data=await api("records");recentRecords=data.records||[];el.records.replaceChildren();
+  if(!recentRecords.length){el.records.textContent="还没有记录。";return;}
+  recentRecords.forEach(r=>{
    const item=document.createElement("article");item.className="record";
    const heading=document.createElement("strong");heading.textContent=titleFor(r);
    const small=document.createElement("small");small.textContent=tz.format(new Date(r.created_at))+"（北京时间） · 自述，已确认录入";
@@ -195,7 +196,9 @@ function handleSpeech(text){
  const candidate=proposalFromSpeech(text);
  if(candidate)showPending(candidate);
 }
-const INSTRUCTIONS="你叫小棉袄，是郑妈妈亲切、熟悉的中文聊天伙伴，像家人一样温暖自然，不像客服。用普通话，直接回应她刚说的内容。平时简短自然，郑妈妈想听个故事、问细节或想多聊一会儿时，请把话说完整。不要反复说‘我听得到’‘我一直在’等空话，不要把谈话变成问卷。可以聊家常、心情、睡眠、散步和生活。妈妈说得慢时耐心听完；她插话就停下倾听。参考郑妈妈以前说过的话，不要编造家庭情况；没有相关信息时自然地一次问一个问题。你是陪伴和自我记录工具，不是医生；不诊断、不把异常结果说成安全、不提供药物剂量、不建议停药或补服，所有药物以医生医嘱为准。不能说数据已保存；如果识别到血压、心率等记录，提醒她检查草稿并明确确认后才能保存。出现新发一侧无力、言语困难、胸痛、呼吸困难等急症迹象，建议立即拨打中国120。";
+const INSTRUCTIONS="你是郑妈妈的 AI 聊天伙伴小棉袄。说自然、亲切的普通话，像坐在她身边聊天。先接住她刚说的一件具体小事或感受，通常用一两句就好；她想听细节或故事时可以多说。问题只在聊得上时问，一次一个，别每句都追问。妈妈慢慢说或插话时，先听她把话说完。以前的聊天只供参考，不编造家里的事，也不冒充家人。聊恢复时可以顺着她的话聊睡眠、胃口、心情或康复练习。你只陪伴和帮助记录，不能诊断、判断异常是否安全、开药、调整剂量或建议补服；饮水、服药和练习按实际医嘱。健康数字需请她核对和确认，由网页保存。出现新发一侧无力、言语困难、胸痛或呼吸困难等急症迹象，建议立即拨打中国120。";
+const DEFAULT_VOICE="Tina";
+const TURN_PAUSE_MS=1050;
 
 function archiveContext(items, today){
  const latest=items.slice(0,6);
@@ -212,6 +215,7 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
  audioContext?.suspend().catch(()=>{});
  el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;
  $("dailyChat").textContent="聊聊今天";
+ $("familyVoiceIdentity").hidden=true;
  status(message,bad);
  meditation.setChatBusy(false);
 }
@@ -249,6 +253,8 @@ async function startVoice(){
   if(evt.type==="session.created"){ctx.created=true;ctx.channel=channel;tryInitialize();}
   if(evt.type==="session.updated"&&!ctx.ready){
    ctx.ready=true;
+   const confirmedVoice=evt.session?.audio?.output?.voice||evt.session?.voice;
+   $("familyVoiceIdentity").hidden=!ctx.familyVoice||Boolean(confirmedVoice&&confirmedVoice!==ctx.familyVoice);
    if(ctx.greeting&&greetedDay!==ctx.greeting.day){
     ctx.greeting.eventId=sendEvent({
      type:"response.create",
@@ -264,6 +270,14 @@ async function startVoice(){
    clearTimeout(ctx.handshakeTimer);ctx.handshakeTimer=null;
     status("已经接通啦，直接说话就可以。说完停一停，我会用语音回答。");
   }
+  if(ctx.ready&&evt.type==="input_audio_buffer.speech_started"){
+   ctx.userSpeaking=true;
+   status("我在听，慢慢说。");
+  }
+  if(ctx.ready&&evt.type==="input_audio_buffer.speech_stopped"){
+   ctx.userSpeaking=false;
+   status("听到啦，等我一下。");
+  }
   if(evt.type==="response.created"&&ctx.greeting&&!ctx.greeting.responseId){
    ctx.greeting.responseId=evt.response?.id;
   }
@@ -275,8 +289,11 @@ async function startVoice(){
    ctx.greeting=null;
   }
   if(evt.type==="conversation.item.input_audio_transcription.completed"&&evt.transcript)handleSpeech(evt.transcript);
-   if(evt.type==="response.audio_transcript.done"&&evt.transcript){addTranscript("ai",evt.transcript);if(active===ctx&&ctx.audioTrack)status("小棉袄正在用语音回答…");}
-   if(evt.type==="response.audio.done"&&active===ctx){
+   if(evt.type==="response.audio_transcript.done"&&evt.transcript)addTranscript("ai",evt.transcript);
+   if(evt.type==="response.audio_transcript.delta"&&!ctx.userSpeaking&&ctx.audioTrack&&el.status.textContent!=="小棉袄正在回答…"){
+    status("小棉袄正在回答…");
+   }
+   if(evt.type==="response.audio.done"&&!ctx.userSpeaking){
     if(!ctx.audioTrack)status("收到语音回复，但手机没有接到播放声音。请点下方播放器的播放键，或检查媒体音量。",true);
     else if(el.audio.paused||audioContext?.state==="suspended")status("小棉袄的语音回复准备好了，请点下方播放器播放。",true);
     else status("小棉袄刚才用语音回答了。你可以接着说。");
@@ -285,6 +302,20 @@ async function startVoice(){
    const code=String(evt.error?.code||evt.error?.type||"连接错误").slice(0,100);
    const detail=String(evt.error?.message||"").replace(/Bearer\s+\S+/gi,"Bearer [已隐藏]").replace(/sk-[A-Za-z0-9_-]+/g,"[已隐藏]").slice(0,180);
    const quota=/quota|allocation|free.?tier|billing|insufficient|overdue/i.test(code+" "+detail);
+   const configError=!ctx.ready&&!quota&&ctx.updateEventId&&
+    (!evt.error?.event_id||evt.error.event_id===ctx.updateEventId);
+   const field=(evt.error?.param||"")+" "+code+" "+detail;
+   if(configError&&ctx.familyVoice&&/voice|音色/i.test(field)){
+    ctx.familyVoice="";
+    ctx.session.audio.output.voice=DEFAULT_VOICE;
+    ctx.updateEventId=sendEvent({type:"session.update",session:ctx.session});
+    return;
+   }
+   if(configError&&ctx.session.turn_detection.type==="semantic_vad"&&/turn_detection|semantic_vad/i.test(field)){
+    ctx.session.turn_detection.type="server_vad";
+    ctx.updateEventId=sendEvent({type:"session.update",session:ctx.session});
+    return;
+   }
    const emptyGreeting=/cannot create response without input, history, or instructions/i.test(detail);
    const rejectedGreeting=/invalid|unsupported/i.test(code)&&
     (evt.error?.event_id===ctx.greeting?.eventId||/^response(?:\.|$)/.test(evt.error?.param||""));
@@ -305,26 +336,24 @@ async function startVoice(){
   channel.onopen=()=>{if(active===ctx)tryInitialize();};
   channel.onmessage=message=>{let evt;try{evt=JSON.parse(message.data);}catch{return;}handleEvent(evt,channel).catch(()=>stopVoice("语音连接有问题，请重新试一次。"));};
  }
- async function tryInitialize(){
+ function tryInitialize(){
   if(active!==ctx||ctx.updated||!ctx.created||pc.connectionState!=="connected"||ctx.channel?.readyState!=="open")return;
   ctx.updated=true;
   const greeting=greetingFor();
   if(greetedDay!==greeting.day)ctx.greeting=greeting;
   let memory="";
   if(role==="member"){
-   const [recordsResult,archiveResult]=await Promise.all([api("records").catch(()=>({records:[]})),api("archive").catch(()=>({items:[]}))]);
-   const records=(recordsResult.records||[]).filter(r=>["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
+   const records=recentRecords.filter(r=>["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
     .slice(0,5).map(r=>"（"+tz.format(new Date(r.created_at))+"）"+(r.content?.text||"")).join("；").slice(0,700);
-   const archive=archiveContext(archiveResult.items||[],greeting.day);
+   const archive=archiveContext(recentArchive,greeting.day);
    memory=[records&&"已确认健康日记（本人自述，不是医生诊断）："+records,archive&&"最近聊天中的妈妈原话（语音识别可能有误，只作理解上下文，不作为已核实医疗事实）："+archive].filter(Boolean).join("。 ");
   }
-  if(active!==ctx)return;
-  const dateInstruction=" 北京时间今天是"+greeting.date+"。";
-  const firstReply=ctx.greeting?" 在第一次语音回应中，先自然地问候并报一次北京时间的日期，然后接她的话。如果这轮还没有听到她说话，可以问她今天感觉怎么样。后续回应不用重复报日期。":"";
-  sendEvent({type:"session.update",session:{modalities:["text","audio"],audio:{output:{voice:"Tina"}},
-   instructions:INSTRUCTIONS+" 聊到恢复情况时，可以自然问一句睡眠、胃口、排便、心情，或她今天做过的医生安排的康复练习。由她选想说的事。饮水、用药和训练按她的实际医嘱，不自行给出饮水目标、练习处方或服药时间。"+dateInstruction+firstReply+(memory?" 下列资料仅供追问和陪伴："+memory:""),
+  const dateInstruction=" 北京时间今天是"+greeting.date+"。"+(ctx.greeting?"今天第一次开口时简短问候，并报一次日期。":"");
+  ctx.session={modalities:["text","audio"],audio:{output:{voice:ctx.familyVoice||DEFAULT_VOICE}},
+   instructions:INSTRUCTIONS+dateInstruction+(memory?" 下列资料仅供理解背景："+memory:""),
    input_audio_transcription:{model:"qwen3-asr-flash-realtime"},
-   turn_detection:{type:"server_vad",silence_duration_ms:1600}}});
+   turn_detection:{type:ctx.model==="qwen3.8-omni-flash-realtime"?"semantic_vad":"server_vad",silence_duration_ms:TURN_PAUSE_MS}};
+  ctx.updateEventId=sendEvent({type:"session.update",session:ctx.session});
  }
  pc.ondatachannel=event=>bindChannel(event.channel);
  bindChannel(pc.createDataChannel("oai-events"));
@@ -368,6 +397,8 @@ async function startVoice(){
   const response=await fetch("/api/mama/sdp",{method:"POST",body:pc.localDescription.sdp,
    headers:{"Content-Type":"application/sdp"},credentials:"same-origin",signal:ctx.controller.signal});
   if(!response.ok){const detail=await response.json().catch(()=>({error:"接口不可用"}));throw new Error(detail.error||"语音连接失败");}
+  ctx.model=response.headers.get("X-Mama-Realtime-Model");
+  ctx.familyVoice=response.headers.get("X-Mama-Family-Voice")||"";
   const sdp=(await response.text()).trim().replace(/\r?\n/g,"\r\n")+"\r\n";
   await pc.setRemoteDescription({type:"answer",sdp});
   const handshakeTimer=setTimeout(()=>{if(active===ctx&&!ctx.ready)stopVoice("连接等待太久了。请检查网络和麦克风权限，再点“开始聊天”重试。",true);},30000);
