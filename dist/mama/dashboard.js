@@ -13,50 +13,39 @@ const trendMetrics = [
 ];
 const shortDay = day => day.slice(5).replace("-", "/");
 
-function drawChart(canvas, metric, days, values, selected) {
+function drawChart(canvas, metric, days, values) {
   const width = canvas.clientWidth;
   if (!width) return;
-  const height = 108;
-  const ratio = window.devicePixelRatio || 1;
+  const height = 155, ratio = window.devicePixelRatio || 1;
   canvas.width = width * ratio;
   canvas.height = height * ratio;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.scale(ratio, ratio);
-  const left = 20, right = width - 20, top = 10, bottom = height - 29;
-  const x = index => left + (right - left) * index / (days.length - 1);
+  const left = 40, right = width - 10, top = 20, bottom = 122;
   const max = Math.max(metric.max, ...values.filter(value=>value != null));
-  const y = value => bottom - (bottom - top) * (value - metric.min) / (max - metric.min);
-  ctx.strokeStyle = "#ecdde2";
-  for (const tick of [top, (top+bottom)/2, bottom]) {
-    ctx.beginPath();
-    ctx.moveTo(left, tick);
-    ctx.lineTo(right, tick);
-    ctx.stroke();
-  }
-  const index = days.indexOf(selected);
-  ctx.fillStyle = "#f2e2e8";
-  ctx.fillRect(x(index)-1, top, 2, bottom-top);
-  ctx.strokeStyle = metric.color;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  values.forEach((value, i) => {
-    if (value == null) return;
-    if (values[i-1] == null) ctx.moveTo(x(i), y(value));
-    else ctx.lineTo(x(i), y(value));
-  });
-  ctx.stroke();
-  values.forEach((value, i) => {
-    if (value == null) return;
-    ctx.fillStyle = metric.color;
-    ctx.beginPath();
-    ctx.arc(x(i), y(value), i === index ? 5 : 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.fillStyle = "#735762";
+  const x = index => left + (right-left) * (index+.5) / days.length;
+  const y = value => bottom - (bottom-top) * (value-metric.min) / (max-metric.min);
   ctx.font = "12px system-ui";
-  ctx.textAlign = "center";
-  for (const i of [0, 3, 6]) ctx.fillText(shortDay(days[i]), x(i), height-5);
+  ctx.fillStyle = "#634b54";
+  ctx.textAlign = "right";
+  ctx.fillText(metric.key === "feeling" ? "舒服" : String(max), left-5, top+4);
+  ctx.fillText(metric.key === "feeling" ? "不适" : "0", left-5, bottom+4);
+  ctx.strokeStyle = "#ead8df";
+  ctx.beginPath(); ctx.moveTo(left,bottom); ctx.lineTo(right,bottom); ctx.stroke();
+  if (metric.key === "feeling") {
+    ctx.strokeStyle=metric.color; ctx.lineWidth=2.5; ctx.beginPath();
+    values.forEach((value,i)=>{if(value==null)return;if(values[i-1]==null)ctx.moveTo(x(i),y(value));else ctx.lineTo(x(i),y(value));});
+    ctx.stroke();
+    values.forEach((value,i)=>{if(value==null)return;ctx.fillStyle=metric.color;ctx.beginPath();ctx.arc(x(i),y(value),4,0,Math.PI*2);ctx.fill();});
+  } else {
+    const barWidth=Math.max(3,Math.min(24,(right-left)/days.length*.65));
+    ctx.fillStyle=metric.color;
+    values.forEach((value,i)=>{if(value==null)return;const barHeight=Math.max(3,bottom-y(value));ctx.fillRect(x(i)-barWidth/2,bottom-barHeight,barWidth,barHeight);});
+  }
+  ctx.fillStyle="#634b54";ctx.textAlign="center";
+  const indices=days.length===7?[0,1,2,3,4,5,6]:[0,7,14,21,29];
+  for(const i of indices)ctx.fillText(shortDay(days[i]),x(i),height-8);
 }
 
 export function setupDashboard({api, meditation, isMember, onRecord}) {
@@ -80,7 +69,7 @@ export function setupDashboard({api, meditation, isMember, onRecord}) {
     });
   });
 
-  const daySelect = $("trendDay");
+  let range = 7;
   const rangeStatus = $("trendStatus");
   const retry = $("retryMeditationCheckIn");
   const deviceKey = "mama_local_habits_v2";
@@ -112,9 +101,7 @@ export function setupDashboard({api, meditation, isMember, onRecord}) {
     const now = new Date(), {day} = morningTime(now);
     if (renderedDay !== day) {
       renderedDay = day;
-      days = Array.from({length:7}, (_,i)=>morningTime(new Date(+now-(6-i)*dayMs)).day);
-      daySelect.replaceChildren(...days.map(date=>new Option(date===day?"今天 · "+shortDay(date):shortDay(date), date)));
-      daySelect.value = day;
+      days = Array.from({length:30}, (_,i)=>morningTime(new Date(+now-(29-i)*dayMs)).day);
     }
     const week = days.map(row);
     const today = week.at(-1);
@@ -123,13 +110,15 @@ export function setupDashboard({api, meditation, isMember, onRecord}) {
     $("waterTotal").textContent = today.water == null ? "还没记录" : today.water+" 毫升";
     $("waterProgress").value = today.water || 0;
     $("dailyMedication").textContent = today.medication == null ? "待记录" : today.medication === 0 ? "记了未服" : "已服 "+today.medication+" 次";
-    const selected = daySelect.value;
-    const picked = week[days.indexOf(selected)];
+    const visibleDays=days.slice(-range);
+    const visible=week.slice(-range);
+    $("trendPeriod").textContent=shortDay(visibleDays[0])+" — "+shortDay(day)+"（北京时间）";
     for (const {metric, value, canvas} of cards) {
-      value.textContent = picked[metric.key] == null ? "这天未记录" : metric.format(picked[metric.key],picked);
-      const values = week.map(entry=>entry[metric.key]);
-      canvas.hidden = !values.some(point=>point != null);
-      if (!canvas.hidden) drawChart(canvas, metric, days, values, selected);
+      const values=visible.map(entry=>entry[metric.key]);
+      const count=values.filter(point=>point!=null).length;
+      value.textContent=count ? "已记录 "+count+" 天" : "这段时间还没有记录";
+      canvas.hidden=!count;
+      if(!canvas.hidden)drawChart(canvas,metric,visibleDays,values);
     }
   }
 
@@ -237,10 +226,17 @@ export function setupDashboard({api, meditation, isMember, onRecord}) {
   connectForm("feelingForm","feelingStatus",()=>{
     const rating = Number($("feelingScore").value);
     if (Object.hasOwn(feelings,rating)) return {kind:"feeling",rating,text:feelings[rating]};
-  },"今天的感受记下了。",()=>{daySelect.value=morningTime().day;});
+  },"今天的感受记下了。");
 
   retry.addEventListener("click",syncMeditation);
-  daySelect.addEventListener("change",render);
+  for(const [id,number] of [["trendWeek",7],["trendMonth",30]]) {
+    $(id).addEventListener("click",()=>{
+      range=number;
+      $("trendWeek").setAttribute("aria-pressed",String(range===7));
+      $("trendMonth").setAttribute("aria-pressed",String(range===30));
+      render();
+    });
+  }
   window.addEventListener("resize",render);
   return {
     checkIn, refresh, render, syncMeditation,

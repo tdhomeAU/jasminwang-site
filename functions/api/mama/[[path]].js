@@ -152,7 +152,7 @@ async function recordTrends(db,timestamp){
      MAX(ratings.rating) AS feeling
    FROM recent LEFT JOIN ratings ON ratings.day = recent.day AND ratings.position = 1
    GROUP BY recent.day ORDER BY recent.day
- `).bind(beijingDayStart(timestamp-6*86400000),beijingDayStart(timestamp+86400000)).all();
+ `).bind(beijingDayStart(timestamp-29*86400000),beijingDayStart(timestamp+86400000)).all();
  return json({day:beijingDay(timestamp),days:results||[]});
 }
 async function recordRecords({request,env},method,role){

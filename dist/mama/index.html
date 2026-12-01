@@ -161,8 +161,7 @@
   </div>
   <section id="trendsPanel" class="panel" aria-labelledby="trendsTitle">
    <div class="trend-heading">
-    <h2 id="trendsTitle">这一周的变化</h2>
-    <label class="trend-date">查看哪一天 <select id="trendDay" aria-label="查看哪一天的记录"></select></label>
+    <h2 id="trendsTitle">妈妈的点滴</h2>
    </div>
    <form id="feelingForm" class="entry-form feeling-form" hidden>
     <label for="feelingScore">郑妈妈，今天身体感觉怎样？</label>
@@ -174,6 +173,12 @@
     </div>
     <p id="feelingStatus" class="entry-status" role="status"></p>
    </form>
+   <div class="trend-switch" aria-label="选择查看时间">
+    <button id="trendWeek" type="button" aria-pressed="true">最近一周</button>
+    <button id="trendMonth" type="button" aria-pressed="false">最近一个月</button>
+   </div>
+   <p id="trendPeriod" class="fine"></p>
+   <p class="fine">空白表示当天没有记录。</p>
    <p id="trendStatus" class="fine" role="status" hidden></p>
    <div id="trendCharts" class="trend-grid" aria-live="polite"></div>
   </section>
