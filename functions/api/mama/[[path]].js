@@ -6,6 +6,7 @@ const enc=new TextEncoder();
 const byteEqual=(a,b)=>{if(a.length!==b.length)return false;let mismatch=0;for(let i=0;i<a.length;i++)mismatch|=a[i]^b[i];return mismatch===0;};
 async function digest(s){return new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s)));}
 const familyPreviewHost="feature-mama-voice-care-v1.jasminwang-site.pages.dev";
+const familyVoiceId=/^qwen-omni-vc-[A-Za-z0-9_-]{1,100}$/;
 // Only the digest of the randomly generated 32-byte invitation belongs in source.
 const familyPreviewInviteHash=enc.encode("95b5617ad249b33ac2b7fa761ca7a7e68efd6e387544ec674f83925dbd2de92d");
 const b64url=(s)=>btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -313,6 +314,13 @@ async function recordMemory({request,env},method,role){
  }
  return json({error:"不支持此请求"},405);
 }
+async function loadFamilyVoice(env){
+ if(env.MAMA_QWEN_FAMILY_VOICE)return env.MAMA_QWEN_FAMILY_VOICE;
+ try{
+  const row=await env.MAMA_DB.prepare("SELECT voice_id FROM mama_family_voice WHERE id='family' AND state='active'").first();
+  return row?.voice_id;
+ }catch{return null;}
+}
 async function realtimeSdp({request,env},role){
  if(!["member","guest"].includes(role))return json({error:"请先进入家庭聊天"},403);
  if(!env.MAMA_QWEN_API_KEY||!env.MAMA_QWEN_WORKSPACE_ID||!env.MAMA_DB)return json({error:"语音接口尚未配置"},503);
@@ -345,10 +353,9 @@ async function realtimeSdp({request,env},role){
   const sdp=await answer.text();
   await env.MAMA_DB.prepare("INSERT INTO mama_voice_sessions(id,day,created_at) VALUES (?,?,?)").bind(crypto.randomUUID(),today,new Date().toISOString()).run();
   const headers={"Content-Type":"application/sdp","Cache-Control":"no-store","X-Mama-Realtime-Model":model};
-  const voice=env.MAMA_QWEN_FAMILY_VOICE;
-  if(role==="member"&&model==="qwen3.8-omni-flash-realtime"&&new URL(request.url).hostname===familyPreviewHost&&
-   typeof voice==="string"&&/^qwen-omni-vc-[A-Za-z0-9_-]{1,100}$/.test(voice)){
-   headers["X-Mama-Family-Voice"]=voice;
+  if(role==="member"&&model==="qwen3.8-omni-flash-realtime"&&new URL(request.url).hostname===familyPreviewHost){
+   const voice=await loadFamilyVoice(env);
+   if(typeof voice==="string"&&familyVoiceId.test(voice))headers["X-Mama-Family-Voice"]=voice;
   }
   return new Response(sdp,{headers});
  }catch(e){console.error("Mama SDP unavailable",e?.name);return json({error:"语音服务暂时无法连接"},503);}

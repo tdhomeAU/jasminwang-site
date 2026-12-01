@@ -260,7 +260,7 @@ async function startVoice(){
      type:"response.create",
      response:{
       modalities:["text","audio"],
-      instructions:"你是郑妈妈的小棉袄。请用亲切的普通话说「郑妈妈，"+ctx.greeting.salutation+"。今天是"+ctx.greeting.date+"。」然后问一句她今天感觉怎么样，等她回答。"
+      instructions:"你是郑妈妈的小棉袄。用温暖、轻快的普通话说「郑妈妈，"+ctx.greeting.salutation+"。今天是"+ctx.greeting.date+"。」像平常聊家常那样问候她，语速比冥想朗读稍快，问一句她今天感觉怎么样，等她回答。"
      }
     });
    }
@@ -350,7 +350,7 @@ async function startVoice(){
   }
   const dateInstruction=" 北京时间今天是"+greeting.date+"。"+(ctx.greeting?"今天第一次开口时简短问候，并报一次日期。":"");
   ctx.session={modalities:["text","audio"],audio:{output:{voice:ctx.familyVoice||DEFAULT_VOICE}},
-   instructions:INSTRUCTIONS+dateInstruction+(memory?" 下列资料仅供理解背景："+memory:""),
+   instructions:INSTRUCTIONS+" 语气有笑意，积极、轻快，像家人平时聊天。用清楚的日常语速，比冥想朗读稍快，少拖长字音。妈妈说到不舒服或心情不好时，先体谅她，再自然地接话。"+dateInstruction+(memory?" 下列资料仅供理解背景："+memory:""),
    input_audio_transcription:{model:"qwen3-asr-flash-realtime"},
    turn_detection:{type:ctx.model==="qwen3.8-omni-flash-realtime"?"semantic_vad":"server_vad",silence_duration_ms:TURN_PAUSE_MS}};
   ctx.updateEventId=sendEvent({type:"session.update",session:ctx.session});
