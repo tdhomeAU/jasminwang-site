@@ -1,0 +1,209 @@
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", hourCycle: "h23"
+});
+export const habitSlots = {morning: "上午", evening: "晚上"};
+const schedule = "北京时间早上 5 点到中午 12 点前、晚上 6 点到午夜前，每段可听一次。";
+
+export function morningTime(date = new Date()) {
+  const parts = Object.fromEntries(clock.formatToParts(date).map(({type, value}) => [type, value]));
+  const hour = Number(parts.hour);
+  const slot = hour >= 18 ? "evening" : hour >= 5 && hour < 12 ? "morning" : null;
+  return {day: [parts.year, parts.month, parts.day].join("-"), hour, slot, open: Boolean(slot)};
+}
+
+export function setupMorningMeditation({onCheckIn} = {}) {
+  const card = document.getElementById("morning");
+  const audio = document.getElementById("morningAudio");
+  const button = document.getElementById("morningPlay");
+  const status = document.getElementById("morningStatus");
+  const tone = document.getElementById("morningTone");
+  const progress = document.getElementById("morningProgress");
+  const celebration = document.getElementById("morningCelebration");
+  const celebrationAudio = document.getElementById("morningCelebrationAudio");
+  const finishedKey = "mama_morning_finished";
+  const checkInKey = "mama_morning_checked_in";
+  const linkOptions = new URLSearchParams(location.hash.slice(1));
+  const familyKey = linkOptions.get("listen");
+  let loading = false, familyUnavailable = false, objectUrl = "";
+  let chatBusy = false, failure = "", checkInSaved = true, playback = null;
+  let cloud = {day: "", entries: {}};
+  const finished = {}, checkedIn = {};
+  const slotKey = (key, slot) => slot === "morning" ? key : key + "_evening";
+  for (const slot of Object.keys(habitSlots)) {
+    try {
+      finished[slot] = localStorage.getItem(slotKey(finishedKey,slot)) || "";
+      checkedIn[slot] = localStorage.getItem(slotKey(checkInKey,slot)) || "";
+    } catch {}
+  }
+  const isChecked = (day,slot) => checkedIn[slot] === day || (cloud.day === day && Boolean(cloud.entries[slot]));
+  const bothChecked = day => isChecked(day,"morning") && isChecked(day,"evening");
+
+  function selection() {
+    const {day,slot} = morningTime();
+    const pending = ["morning","evening"].find(period => finished[period] === day && !isChecked(day,period));
+    const canResume = playback?.day === day && !audio.ended && !slot && !isChecked(day,playback.slot);
+    return {day, slot: pending || slot || (canResume ? playback.slot : null)};
+  }
+
+  if (familyKey) {
+    audio.removeAttribute("src");
+    document.getElementById("morningLength").textContent = "7 分 20 秒";
+    document.getElementById("morningIntro").textContent = "妈，坐舒服了，我陪你去海边走走。";
+    document.getElementById("morningToneOption").hidden = true;
+  }
+
+  function render() {
+    const {day, slot} = selection();
+    const playing = !audio.paused && !audio.ended;
+    const label = habitSlots[slot] || "";
+    const done = Boolean(slot && finished[slot] === day);
+    const checked = Boolean(slot && isChecked(day,slot));
+    const complete = bothChecked(day);
+    celebration.hidden = !complete;
+    if(!complete)delete celebration.dataset.fresh;
+    const resuming = playback?.day === day && playback?.slot === slot && audio.currentTime > 0 && !audio.ended;
+    card.dataset.playing = String(playing);
+    tone.disabled = playing;
+    button.disabled = !playing && (checked || (!done && (loading || chatBusy || !slot)));
+    button.textContent = playing ? "暂停冥想" : checked ? "✓ "+label+"已打卡" :
+      done ? label+"打卡" : familyUnavailable && slot ? "重新载入家庭版" :
+      resuming ? "继续听" : label ? "听"+label+"的冥想" : complete ? "✓ 今天已打卡两次" : "听今天的冥想";
+
+    let message = schedule;
+    if (playing) message = "正在播放";
+    else if (checked || complete) {
+      if(!checkInSaved)message = "浏览器未能保存打卡，刷新后可能不显示。";
+      else if(complete)message = "今天两次都打卡了。";
+      else message = "已记下"+label+"的打卡。"+schedule;
+    }
+    else if (done) message = label+"这次听完啦，点一下就能打卡。";
+    else if (loading) message = "正在准备家庭版音频…";
+    else if (failure) message = failure;
+    else if (chatBusy) message = "结束聊天后可以听。";
+    if (status.textContent !== message) status.textContent = message;
+  }
+
+  function showProgress() {
+    const hasDuration = Number.isFinite(audio.duration) && audio.duration > 0;
+    progress.hidden = !hasDuration || audio.currentTime === 0;
+    progress.value = hasDuration ? audio.currentTime / audio.duration : 0;
+  }
+
+  function selectPublicTrack() {
+    const position = audio.ended ? 0 : audio.currentTime;
+    const variant = tone.checked ? "theta" : "silva";
+    failure = "";
+    audio.src = "./morning-" + variant + ".mp3";
+    if (position > 0) audio.currentTime = position;
+    render();
+  }
+
+  async function loadFamilyTrack() {
+    failure = "";
+    familyUnavailable = false;
+    loading = true;
+    render();
+    try {
+      if (!/^[0-9a-f]{64}$/i.test(familyKey)) throw new Error("Invalid family link");
+      const bytes = Uint8Array.from(familyKey.match(/../g), hex => parseInt(hex, 16));
+      const decryptKey = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["decrypt"]);
+      const response = await fetch("./family-recording.bin", {referrerPolicy: "no-referrer"});
+      if (!response.ok) throw new Error("Family recording unavailable");
+      const data = new Uint8Array(await response.arrayBuffer());
+      const track = await crypto.subtle.decrypt(
+        {name: "AES-GCM", iv: data.slice(0, 12)}, decryptKey, data.slice(12)
+      );
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(new Blob([track], {type: "audio/mpeg"}));
+      audio.src = objectUrl;
+    } catch {
+      familyUnavailable = true;
+      failure = "家庭版没有载入。请检查网络，并使用家人发来的完整链接。";
+    } finally {
+      loading = false;
+      render();
+    }
+  }
+
+  tone.addEventListener("change", selectPublicTrack);
+  if (familyKey) loadFamilyTrack();
+  if (linkOptions.get("section") === "morning") {
+    requestAnimationFrame(() => card.scrollIntoView({block: "start"}));
+  }
+  button.addEventListener("click", async () => {
+    const {day,slot} = selection();
+    if (audio.paused && slot && finished[slot] === day) {
+      if (!isChecked(day,slot)) {
+        checkedIn[slot] = day;
+        checkInSaved = true;
+        try { localStorage.setItem(slotKey(checkInKey,slot), day); } catch { checkInSaved = false; }
+        onCheckIn?.(day,slot);
+        if(bothChecked(day)){
+          celebration.dataset.fresh="true";
+          if(!chatBusy)celebrationAudio.play().catch(()=>{ /* The written message is always shown. */ });
+        }
+      }
+      render();
+      return;
+    }
+    if (familyUnavailable) { await loadFamilyTrack(); return; }
+    failure = "";
+    if (!audio.paused) audio.pause();
+    else if (!chatBusy && slot && !isChecked(day,slot)) {
+      if(playback?.day!==day||playback?.slot!==slot||audio.ended)audio.currentTime=0;
+      playback={day,slot};
+      try { await audio.play(); }
+      catch { failure = "声音没有播出来，请检查网络和媒体音量，再点一次。"; }
+    }
+    render();
+  });
+  audio.addEventListener("ended", () => {
+    if (playback) {
+      const {day,slot}=playback;
+      finished[slot]=day;
+      try { localStorage.setItem(slotKey(finishedKey,slot),day); } catch {}
+      playback=null;
+    }
+    render();
+  });
+  audio.addEventListener("error", () => {
+    if (familyKey) familyUnavailable = true;
+    failure = "音频加载失败，请检查网络后再试。";
+    render();
+  });
+  for (const event of ["play", "pause"]) audio.addEventListener(event, render);
+  for (const event of ["timeupdate", "loadedmetadata", "emptied"]) audio.addEventListener(event, showProgress);
+  window.addEventListener("pagehide", () => {
+    audio.pause();
+    celebrationAudio.pause();
+  });
+  window.addEventListener("pageshow", render);
+  window.addEventListener("storage", event => {
+    const slot=Object.keys(habitSlots).find(period => event.key===slotKey(finishedKey,period)||event.key===slotKey(checkInKey,period));
+    if(!slot)return;
+    if (event.key === slotKey(finishedKey,slot)) {
+      finished[slot] = event.newValue || "";
+      if (playback?.slot === slot && playback?.day === finished[slot]) audio.pause();
+    } else {
+      checkedIn[slot] = event.newValue || "";
+      checkInSaved = true;
+    }
+    render();
+  });
+  window.setInterval(render, 15000);
+  render();
+  return {hasCheckIn(day,slot) { return checkedIn[slot] === day; },
+   setCloudCheckIns(day,entries) {
+    cloud={day,entries};
+    if(playback?.day===day&&entries[playback.slot])audio.pause();
+    render();
+   }, setChatBusy(value) {
+    chatBusy = value;
+    if (chatBusy) {
+      audio.pause();
+      celebrationAudio.pause();
+    }
+    render();
+  }};
+}

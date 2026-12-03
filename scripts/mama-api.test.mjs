@@ -1,0 +1,234 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { onRequest } from "../functions/api/mama/[[path]].js";
+
+const base="https://example.test";
+const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
+ const opts={method,headers:{"Origin":base}};
+ if(cookie)opts.headers.Cookie=cookie;
+ if(body!==undefined){opts.body=JSON.stringify(body);opts.headers["Content-Type"]="application/json";}
+ return onRequest({request:new Request(base+"/api/mama/"+path,opts),env});
+};
+const testDb={prepare(){return{bind(){return this;},async run(){return{success:true};},async first(){return{n:0};},async all(){return{results:[]};}};}};
+
+test("empty setup reports unauthenticated without exposing private records",async()=>{
+ const response=await invoke("auth");
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{authenticated:false,role:null,ready:false,familyLoginReady:false});
+});
+
+test("login fails closed until the shared household password and database are configured",async()=>{
+ const response=await invoke("auth","POST",{password:"example-not-a-real-secret",consent:true});
+ assert.equal(response.status,503);
+});
+
+test("one shared household password authenticates members with full private access",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",CF_PAGES_BRANCH:"feature-mama-voice-care-v1"};
+ const login=await invoke("auth","POST",{password:"example-not-a-real-secret",consent:true},env);
+ assert.equal(login.status,200);
+ assert.deepEqual(await login.json(),{ok:true,role:"member"});
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const session=await invoke("auth","GET",undefined,env,cookie);
+ assert.deepEqual(await session.json(),{authenticated:true,role:"member",ready:true,familyLoginReady:true});
+ const saved=await invoke("records","POST",{kind:"feeling",text:"虚构测试：今天精神不错"},env,cookie);
+ assert.equal(saved.status,201);
+});
+
+test("guest can enter voice chat without gaining health-record access",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const missingConsent=await invoke("auth","POST",{action:"guest"},env);
+ assert.equal(missingConsent.status,400);
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ assert.equal(login.status,200);
+ assert.deepEqual(await login.json(),{ok:true,role:"guest"});
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const session=await invoke("auth","GET",undefined,env,cookie);
+ assert.deepEqual(await session.json(),{authenticated:true,role:"guest",ready:true,familyLoginReady:false});
+ const records=await invoke("records","GET",undefined,env,cookie);
+ assert.equal(records.status,403);
+ const save=await invoke("records","POST",{kind:"feeling",text:"虚构测试"},env,cookie);
+ assert.equal(save.status,403);
+ const memory=await invoke("memory","GET",undefined,env,cookie);
+ assert.equal(memory.status,403);
+ const saveMemory=await invoke("memory","POST",{kind:"preference",content:"虚构资料",confirmed:true},env,cookie);
+ assert.equal(saveMemory.status,403);
+ const archive=await invoke("archive","POST",{text:"虚构的妈妈口述"},env,cookie);
+ assert.equal(archive.status,403);
+});
+
+test("only a family member can save confirmed companion memory",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{password:"example-not-a-real-secret"},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const unconfirmed=await invoke("memory","POST",{kind:"life_story",content:"虚构的童年故事"},env,cookie);
+ assert.equal(unconfirmed.status,422);
+ const saved=await invoke("memory","POST",{kind:"life_story",content:"虚构的童年故事",confirmed:true},env,cookie);
+ assert.equal(saved.status,201);
+ assert.equal((await saved.json()).item.kind,"life_story");
+ const listed=await invoke("memory","GET",undefined,env,cookie);
+ assert.equal(listed.status,200);
+ const deleted=await invoke("memory","DELETE",{id:"test-memory-id"},env,cookie);
+ assert.equal(deleted.status,200);
+ const invalid=await invoke("memory","POST",null,env,cookie);
+ assert.equal(invalid.status,422);
+});
+
+test("family chat archive stores only recognized text and supports deletion",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",CF_PAGES_BRANCH:"feature-mama-voice-care-v1"};
+ const login=await invoke("auth","POST",{password:"example-not-a-real-secret"},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const saved=await invoke("archive","POST",{text:"虚构测试：我喜欢在阳台养花"},env,cookie);
+ assert.equal(saved.status,201);
+ assert.equal((await saved.json()).item.source,"mama_voice_transcript");
+ const listed=await invoke("archive","GET",undefined,env,cookie);
+ assert.equal(listed.status,200);
+ const deleted=await invoke("archive","DELETE",{id:"fake-archive-id"},env,cookie);
+ assert.equal(deleted.status,200);
+ const tooLong=await invoke("archive","POST",{text:"字".repeat(2001)},env,cookie);
+ assert.equal(tooLong.status,422);
+});
+
+test("request-time archive schema setup is blocked outside the Preview branch",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",CF_PAGES_BRANCH:"main"};
+ const login=await invoke("auth","POST",{password:"example-not-a-real-secret"},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const response=await invoke("archive","GET",undefined,env,cookie);
+ assert.equal(response.status,503);
+});
+
+test("records cannot be accessed without authenticated signed cookie",async()=>{
+ const response=await invoke("records");
+ assert.equal(response.status,401);
+});
+
+test("daily water amounts and feeling ratings require explicit confirmation and valid values",async()=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{password:env.MAMA_MOTHER_PASSWORD},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const save=body=>invoke("records","POST",body,env,cookie);
+ for(const body of [
+  {kind:"water",millilitres:250},
+  {kind:"water",millilitres:0,confirmed:true},
+  {kind:"water",millilitres:"250",confirmed:true},
+  {kind:"feeling",rating:2,text:"还可以"},
+  {kind:"feeling",rating:4,text:"未知",confirmed:true},
+ ]){
+  assert.equal((await save(body)).status,422);
+ }
+ const requestId="12345678-9012-3456-7890-123456789012";
+ const water=await save({kind:"water",millilitres:250,confirmed:true,requestId});
+ assert.equal(water.status,201);
+ const {record}=await water.json();
+ assert.equal(record.id,"water-"+requestId);
+ assert.equal(record.content.millilitres,250);
+ const feeling=await save({kind:"feeling",rating:2,text:"还可以",confirmed:true});
+ assert.equal(feeling.status,201);
+ assert.equal((await feeling.json()).record.content.rating,2);
+ assert.equal((await invoke("records?view=trends")).status,401);
+ const guest=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const guestCookie=guest.headers.get("Set-Cookie").split(";")[0];
+ assert.equal((await invoke("records?view=trends","GET",undefined,env,guestCookie)).status,403);
+ const trends=await invoke("records?view=trends","GET",undefined,env,cookie);
+ assert.equal(trends.status,200);
+ assert.deepEqual((await trends.json()).days,[]);
+});
+
+test("realtime model access cannot be used anonymously",async()=>{
+ const response=await invoke("sdp","POST",{fake:true});
+ assert.equal(response.status,401);
+});
+
+test("guest SDP exchange proxies the official Beijing WebRTC endpoint without exposing the key",async t=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ const offer="v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8);
+ let forwarded;
+ t.mock.method(globalThis,"fetch",async(url,options)=>{
+  forwarded={url:String(url),options};
+  return new Response("v=0\r\nanswer-sdp\r\n",{status:200,headers:{"Content-Type":"application/sdp"}});
+ });
+ const response=await onRequest({request:new Request(base+"/api/mama/sdp",{
+  method:"POST",headers:{Origin:base,Cookie:cookie,"Content-Type":"application/sdp"},body:offer
+ }),env});
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get("Content-Type"),"application/sdp");
+ assert.equal(await response.text(),"v=0\r\nanswer-sdp\r\n");
+ assert.equal(forwarded.url,"https://ws-test123.cn-beijing.maas.aliyuncs.com/api/v1/webrtc/realtime?model=qwen3.8-omni-flash-realtime");
+ assert.equal(forwarded.options.method,"POST");
+ assert.equal(forwarded.options.headers.Authorization,"Bearer server-only-test-key");
+ assert.equal(forwarded.options.headers["Content-Type"],"application/sdp");
+ assert.equal(forwarded.options.body,offer);
+});
+
+test("unsupported realtime model IDs are rejected before contacting the provider",async t=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_QWEN_MODEL_ID:"arbitrary-model"};
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ let called=false;
+ t.mock.method(globalThis,"fetch",async()=>{called=true;return new Response("unexpected");});
+ const response=await onRequest({request:new Request(base+"/api/mama/sdp",{method:"POST",headers:{Origin:base,Cookie:cookie,"Content-Type":"application/sdp"},body:"v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8)}),env});
+ assert.equal(response.status,503);
+ assert.equal(called,false);
+});
+
+test("only the family Preview on Qwen Omni receives the configured cloned voice",async t=>{
+ const voice="qwen-omni-vc-localtest-voice-20261201000000000-aaaa";
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_MOTHER_PASSWORD:"example-not-a-real-secret",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_QWEN_FAMILY_VOICE:voice};
+ const family="https://feature-mama-voice-care-v1.jasminwang-site.pages.dev";
+ const cookieFor=async body=>(await invoke("auth","POST",body,env)).headers.get("Set-Cookie").split(";")[0];
+ const member=await cookieFor({password:env.MAMA_MOTHER_PASSWORD});
+ const guest=await cookieFor({action:"guest",consent:true});
+ t.mock.method(globalThis,"fetch",async()=>new Response("v=0\r\nanswer-sdp"));
+ const sdp=(host,cookie,settings=env)=>onRequest({env:settings,request:new Request(host+"/api/mama/sdp",{
+  method:"POST",headers:{Origin:host,Cookie:cookie},body:"v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8)
+ })});
+ const enabled=await sdp(family,member);
+ assert.equal(enabled.headers.get("X-Mama-Family-Voice"),voice);
+ assert.equal(enabled.headers.get("X-Mama-Realtime-Model"),"qwen3.8-omni-flash-realtime");
+ assert.equal((await sdp(family,guest)).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(base,member)).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(family,member,{...env,MAMA_QWEN_MODEL_ID:"qwen-audio-3.1-realtime-flash"})).headers.get("X-Mama-Family-Voice"),null);
+ assert.equal((await sdp(family,member,{...env,MAMA_QWEN_FAMILY_VOICE:"invalid voice"})).headers.get("X-Mama-Family-Voice"),null);
+});
+
+test("provider free-tier exhaustion is reported separately from a generic connection error",async t=>{
+ const env={MAMA_DB:testDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ t.mock.method(globalThis,"fetch",async()=>Response.json({code:"AllocationQuota.FreeTierOnly",message:"provider-only details"},{status:403}));
+ const response=await onRequest({request:new Request(base+"/api/mama/sdp",{
+  method:"POST",headers:{Origin:base,Cookie:cookie,"Content-Type":"application/sdp"},
+  body:"v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8)
+ }),env});
+ assert.equal(response.status,403);
+ const body=await response.json();
+ assert.match(body.error,/免费额度已用完/);
+ assert.doesNotMatch(body.error,/provider-only/);
+});
+
+test("daily voice connection guard allows up to 30 successful connections and then blocks",async t=>{
+ const atLimitDb={prepare(){return{bind(){return this;},async first(){return{n:30};},async run(){return{success:true};},async all(){return{results:[]};}};}};
+ const env={MAMA_DB:atLimitDb,MAMA_SESSION_SECRET:"test-session-secret-01234567890123456789",MAMA_QWEN_API_KEY:"server-only-test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123"};
+ const login=await invoke("auth","POST",{action:"guest",consent:true},env);
+ const cookie=login.headers.get("Set-Cookie").split(";")[0];
+ let providerCalled=false;
+ t.mock.method(globalThis,"fetch",async()=>{providerCalled=true;return new Response("unexpected");});
+ const offer="v=0\r\n"+"o=- 123456789 2 IN IP4 127.0.0.1\r\n".repeat(8);
+ const response=await onRequest({request:new Request(base+"/api/mama/sdp",{method:"POST",headers:{Origin:base,Cookie:cookie,"Content-Type":"application/sdp"},body:offer}),env});
+ assert.equal(response.status,429);
+ assert.match((await response.json()).error,/保护上限/);
+ assert.equal(providerCalled,false);
+});
+
+test("cross-origin API posts are rejected",async()=>{
+ const response=await onRequest({request:new Request(base+"/api/mama/auth",{
+  method:"POST",headers:{Origin:"https://attacker.example","Content-Type":"application/json"},
+  body:JSON.stringify({password:"whatever"})}),env:{}});
+ assert.equal(response.status,403);
+});
+
+test("unrecognized API route remains private",async()=>{
+ const response=await invoke("export");
+ assert.equal(response.status,401);
+});
