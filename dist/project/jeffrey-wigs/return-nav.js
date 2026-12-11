@@ -2,7 +2,7 @@
   const project = new URL('./', window.location.href);
   const route = path => path.split('/').pop().replace(/\.html$/i, '');
   const here = route(location.pathname);
-  const isBrief = here === '' || here === 'index';
+  const isBrief = here === 'brief';
   const isDetail = here === 'detail';
   const input = new URLSearchParams(location.search);
   const pageId = (value, prefix, max) => {
@@ -17,7 +17,7 @@
   const legacyIndexes = ['chapters','overview','research','competitors','icp','acquisition-audit','growth','money','launch','salon-model'];
 
   function makeReturn() {
-    if (isBrief || (!briefOrigin && !detailOrigin)) return;
+    if (isBrief) return;
     const nav = document.createElement('nav');
     nav.className = 'reading-return';
     nav.setAttribute('aria-label','返回原阅读页');
@@ -34,11 +34,16 @@
       add(detail.href, '← 返回研究第 ' + pageLabel(detailOrigin) + ' 页');
     }
     if (briefOrigin) {
-      const brief = new URL(project);
+      const brief = new URL('brief.html', project);
       brief.hash = briefOrigin;
       add(brief.href, '← 返回简报第 ' + pageLabel(briefOrigin) + ' 页');
     }
-    document.body.prepend(nav);
+    if (!briefOrigin && !detailOrigin && !isDetail) {
+      const materials = new URL(project);
+      materials.hash = 'materials';
+      add(materials.href, '← 返回资料索引');
+    }
+    if (nav.childElementCount) document.body.prepend(nav);
   }
 
   function attachContext() {
@@ -73,6 +78,6 @@
   const dynamic = document.getElementById(isBrief ? 'brief' : 'reader');
   if (isDetail && dynamic) new MutationObserver(attachContext).observe(dynamic, {childList:true,subtree:true});
   window.addEventListener('hashchange', () => requestAnimationFrame(attachContext));
-  // The bottom next link changes from a page anchor to the research link on the last slide.
+  // Apply the current page context before opening a document.
   document.addEventListener('click', attachContext, {capture:true});
 })();

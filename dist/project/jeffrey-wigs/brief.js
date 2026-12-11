@@ -26,8 +26,8 @@ if (/^p\d+$/.test(legacy) || oldAliases.includes(legacy)) {
     pageNumber.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0');
     prev.href = pageHash(pages[Math.max(0, current - 1)].id);
     prev.hidden = current === 0;
-    next.href = current === pages.length - 1 ? 'detail.html#p02' : pageHash(pages[current + 1].id);
-    next.textContent = current === pages.length - 1 ? '看完整研究 →' : '下一页 →';
+    next.href = current === pages.length - 1 ? './' : pageHash(pages[current + 1].id);
+    next.textContent = current === pages.length - 1 ? '返回项目封面 →' : '下一页 →';
     window.scrollTo(0, 0);
   }
   controls.hidden = false;
