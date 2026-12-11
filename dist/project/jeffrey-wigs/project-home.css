@@ -24,7 +24,8 @@ h3{font-size:1.34rem}
 .groups li{border-top:1px solid var(--line);padding:.5rem 0}
 .groups a{font-weight:700;color:var(--wine)}.groups li span{display:block;color:var(--muted);font-size:.93rem}
 footer{font-size:.9rem;margin-top:.8rem}
-@media(max-width:630px){.orientation,@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:630px){.orientation,.groups{grid-template-columns:1fr}.cover{display:block}.cover img{height:auto;aspect-ratio:1.6;object-position:center 42%}.cover-copy{padding:1.35rem}.orientation{margin:.7rem 0 1.1rem}.materials{margin-top:1.4rem}}
 
 .cover-message{margin:0;max-width:29rem;color:#eee1da;font-size:.98rem}
 .hero-actions{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:1.35rem}
