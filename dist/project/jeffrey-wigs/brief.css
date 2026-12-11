@@ -65,3 +65,10 @@ a:focus-visible{outline:3px solid #a45d3c;outline-offset:3px}
 .brief-index h2{font-family:var(--serif);margin:.2rem 0}.brief-index li a{display:block;padding:.22rem 0}
 @media(max-width:700px){.cover{display:block;position:relative;isolation:isolate}.cover img{position:absolute;inset:0;z-index:-1;opacity:.22}.slide{min-height:calc(100svh - 9rem)}.road{gap:.4rem}.team>div{font-size:.9rem}}
 @media(max-width:460px){.slide h1,.slide h2{font-size:clamp(1.85rem,8vw,2.5rem)}.mast nav{gap:.5rem;font-size:.8rem}.signals>div{min-width:0}.signals{gap:.65rem}.compare>div{grid-template-columns:4.25rem minmax(0,1fr) .65rem minmax(0,1fr);gap:.35rem;padding:.5rem;font-size:.88rem}.market-lines>div{grid-template-columns:4.1rem 1fr 4.3rem;gap:.35rem}.team{gap:.32rem}.team>div{padding:.48rem .25rem}.team small{display:none}.lanes{gap:.55rem}.lanes>div{padding:.58rem}.cost-lines>div{grid-template-columns:5rem 1fr 5.9rem;gap:.35rem}.road{grid-template-columns:1fr}.road li{padding:.32rem .3rem;display:grid;grid-template-columns:1.65rem 2.8rem 1fr;gap:.4rem}.road b{font-size:1rem;margin:0}}
+
+.offer-price{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;max-width:55rem}
+.offer-price>div{background:#efe1d2;border-top:3px solid #835625;padding:.55rem .75rem;display:grid;gap:.1rem}
+.offer-price>div.first{background:var(--wine);color:white}
+.offer-price span{font-size:.87rem;font-weight:700}
+.offer-price strong{font:700 clamp(.98rem,3vw,2.05rem)/1.3 var(--serif);white-space:nowrap}
+@media(max-width:400px){.offer-price{gap:.35rem}.offer-price>div{padding:.45rem .36rem}.offer-price span{font-size:.77rem}}
