@@ -1,4 +1,4 @@
-import { chapters, pages } from './magazine-content.js';
+import { chapters, pages } from './magazine-content.js?v=two-lines';
 
 const page = document.querySelector('#page');
 const previous = document.querySelector('#prev');
