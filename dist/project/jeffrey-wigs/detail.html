@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta name="robots" content="noindex,nofollow">
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#301f23">
+  <meta name="description" content="Luvia 真人发品牌业务计划。可翻页、可跳转目录与出处，含互动财务测算。">
+  <title>Luvia · 互动商业计划画册</title>
+  <link rel="stylesheet" href="magazine.css">
+  <script type="module" src="magazine.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="#p01" aria-label="Luvia 画册封面">LUVIA</a>
+    <nav aria-label="画册入口">
+      <a href="#p02">目录</a>
+      <a href="plan.html#chapters">完整章节</a>
+      <button id="present" type="button" hidden>全屏</button>
+    </nav>
+  </header>
+  <main id="reader" class="reader" aria-label="Luvia 项目画册">
+    <article id="page" class="sheet" tabindex="-1" aria-labelledby="page-title">
+      <h1 id="page-title">Luvia · 商业计划画册</h1>
+      <p><a href="plan.html#chapters">阅读完整章节</a></p>
+    </article>
+    <noscript><p>翻页功能需要 JavaScript。<a href="plan.html#chapters">打开完整章节</a></p></noscript>
+  </main>
+  <nav id="controls" class="controls" aria-label="画册翻页" hidden>
+    <div id="progress" class="progress" role="progressbar" aria-label="阅读进度" aria-valuemin="1"><span></span></div>
+    <div class="controller">
+      <button type="button" id="prev" aria-label="上一页"><span aria-hidden="true">←</span><span class="button-label">上一页</span></button>
+      <label class="jump" for="number"><span class="sr-only">跳至页码</span><input id="number" type="number" min="1" step="1" inputmode="numeric"><span id="total"></span></label>
+      <button type="button" id="next" aria-label="下一页"><span class="button-label">下一页</span><span aria-hidden="true">→</span></button>
+    </div>
+  </nav>
+  <p class="sr-only" id="announce" role="status"></p>
+</body>
+</html>
