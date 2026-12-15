@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="robots" content="noindex,nofollow,noarchive">
+ <meta name="theme-color" content="#fff0f4">
+ <title>小棉袄</title>
+ <meta name="apple-mobile-web-app-title" content="小棉袄">
+ <meta name="application-name" content="小棉袄">
+ <link rel="icon" type="image/png" sizes="192x192" href="./portrait-icon-192.png">
+ <link rel="icon" type="image/png" sizes="512x512" href="./portrait-icon-512.png">
+ <link rel="apple-touch-icon" sizes="180x180" href="./portrait-icon-180.png">
+ <link rel="stylesheet" href="./dashboard.css">
+ <link rel="stylesheet" href="./meditation-cover.css">
+ <style>
+ :root{color-scheme:light;font-family:system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;color:#563943;background:#fff8f8}
+ *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffdce7 0,transparent 65%),linear-gradient(180deg,#fff0f4,#fffaf7 360px)}
+ .shell{max-width:750px;margin:auto;padding:18px 16px 64px}
+ .panel{background:#fffdfd;border:1px solid #f4dce3;border-radius:22px;padding:22px;margin:14px 0;box-shadow:0 7px 22px #884b5d0d}
+ h2{font-size:21px;margin:0 0 12px}h3{font-size:18px;margin:0 0 10px}
+ .muted{color:#596d62;line-height:1.75;font-size:16px}.fine{color:#607268;font-size:13px;line-height:1.6}
+ .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1}.big{font-size:22px;font-weight:700}
+ button{border:0;border-radius:15px;cursor:pointer;font:inherit;font-size:17px;padding:14px 19px;min-height:48px;background:#fbe8ed;color:#81465a;font-weight:650}
+ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d17796;outline-offset:3px}
+ button.primary{background:#bd5578;color:white}button.secondary{background:#fff0f3}
+ button:disabled{opacity:.45;cursor:not-allowed}.wide{width:100%}
+ input,textarea{font:inherit;font-size:18px;line-height:1.5;border-radius:12px;padding:12px;width:100%;border:1px solid #b8d0c0;background:white}
+ label{display:block;margin:12px 0 6px;font-weight:600}
+ .mic{width:174px;height:174px;border-radius:50%;background:linear-gradient(145deg,#df7896,#b9476d);color:white;display:block;margin:18px auto;font-size:24px;border:8px solid #ffe2eb;box-shadow:0 11px 30px #b958783b}
+ .mic[aria-busy=true]{background:#bd7890;border-color:#ffedf2}
+ #status{text-align:center;font-size:18px;min-height:28px;margin:0}
+ .record{border-top:1px solid #eef2ee;padding:13px 0;line-height:1.6}.record:first-child{border-top:none}
+ .record small{color:#687a6f;display:block}.pending{background:#fff8e7;border:2px solid #e2c88a;border-radius:16px;padding:17px}
+ .transcript{border-radius:12px;background:#f7faf8;padding:15px;min-height:55px;line-height:1.8;word-wrap:break-word}
+ .error{color:#a12b2b}.success{color:#28734f}.navline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+ [hidden]{display:none!important}
+ @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+ @media(max-width:380px){.shell{padding-inline:12px}}
+ </style>
+</head>
+<body>
+ <main class="shell">
+  <header class="hero">
+   <div class="portrait"><img src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
+   <div class="hero-copy">
+    <h1 id="dailyWelcome">欢迎回来，郑妈妈。</h1>
+    <p>愿你今天有好心情。小棉袄陪着你。</p>
+    <time id="todayDate" class="today-date">
+     <span id="todayChinese"></span> <strong id="todayWeekday"></strong>
+     <span id="todayEnglish" lang="en"></span>
+    </time>
+   </div>
+  </header>
+  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
+   <h2 id="dailyTitle">今天的清单</h2>
+   <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
+    <button id="meditationTask" class="task" type="button" role="tab" aria-controls="morning" aria-selected="true"><span class="task-title">冥想</span><span id="dailyMeditation">0 / 2 次</span></button>
+    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="false" tabindex="-1"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
+    <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
+    <button id="chatTask" class="task" type="button" role="tab" aria-controls="chatPanel" aria-selected="false" tabindex="-1"><span class="task-title">聊天</span><span id="dailyChat">聊聊今天</span></button>
+   </div>
+   <p id="familyLinkNotice" class="fine" role="status" hidden></p>
+  </section>
+  <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
+   <div class="morning-cover" aria-hidden="true">
+    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
+    <div class="morning-water"></div>
+   </div>
+   <div class="morning-details">
+    <div class="morning-heading">
+     <h2 id="morningTitle">海边的早晨</h2>
+     <span id="morningLength">5 分钟</span>
+    </div>
+    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
+    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
+    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
+    <p id="morningStatus" class="fine" role="status"></p>
+    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
+    <div id="morningCelebration" class="morning-celebration" hidden>
+     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
+     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
+    </div>
+    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
+   </div>
+  </section>
+  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask" hidden>
+   <h2>今天喝了多少水？</h2>
+   <p class="tally"><strong id="waterTotal">还没记录</strong><span>家庭参考目标 · 2 升</span></p>
+   <progress id="waterProgress" max="2000" value="0" aria-label="已记录水量与家庭参考目标"></progress>
+   <p class="fine">如果医生给了饮水量或限水要求，按医生说的来。</p>
+   <form id="waterForm" class="entry-form">
+    <label for="waterAmount">这次喝了多少毫升？</label>
+    <div class="entry-row">
+     <input type="number" id="waterAmount" inputmode="numeric" min="1" max="5000" step="1" required>
+     <button class="primary" type="submit">记下这杯</button>
+    </div>
+   </form>
+   <p id="waterStatus" class="entry-status" role="status"></p>
+  </section>
+  <section id="medicationPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="medicationTask" hidden>
+   <h2>记下这次服药</h2>
+   <p class="muted">照医生的安排服药，按实际情况记录。</p>
+   <p class="muted" id="medicationAccess">用家人发给你的专属链接打开后，可以记服药。</p>
+   <form id="medicationForm" class="entry-form" hidden>
+    <label for="medicationState">这次的情况</label>
+    <select id="medicationState"><option value="medication_taken">已服药</option><option value="medication_missed">没服药</option></select>
+    <label for="medicationDetails">药名或备注（选填）</label>
+    <textarea id="medicationDetails" rows="2" maxlength="800"></textarea>
+    <button class="primary wide" type="submit">确认记录</button>
+   </form>
+   <p id="medicationStatus" class="entry-status" role="status"></p>
+  </section>
+  <div id="chatPanel" role="tabpanel" aria-labelledby="chatTask" hidden>
+  <section id="consentPanel" class="panel">
+   <h2>第一次聊天前，请看一下</h2>
+   <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。登录家庭空间后，你说的话的识别文字会自动保存在家庭资料库，供家人查看和今后聊天参考；访客聊天不存档。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
+   <label style="font-weight:400;display:flex;align-items:flex-start;gap:10px;line-height:1.7;font-size:15px"><input id="consent" type="checkbox" style="width:22px;height:22px;flex:0 0 22px;margin-top:3px">我已了解并同意</label>
+  </section>
+  <section id="voicePanel" class="panel">
+   <h2>今天想跟我聊聊吗？</h2>
+   <p class="muted">只需开始时点一次。接通后一直聊，不用每句话按按钮；说完停一停，我会接着回答，你也可以随时插话。</p>
+   <p id="chatMemoryStatus" class="fine" hidden>正在打开家庭资料库…</p>
+   <p id="familyVoiceIdentity" class="fine" hidden>小棉袄会用家人的音色生成语音，是 AI 在和你聊天。</p>
+   <button id="start" class="mic" type="button">🎙️<br>开始聊天</button>
+   <button id="stop" class="wide secondary" type="button" disabled>结束聊天</button>
+   <p id="status" role="status">准备好时，点「开始聊天」</p>
+   <audio id="remoteAudio" autoplay playsinline controls aria-label="听小棉袄的语音回复" style="width:100%;margin-top:10px"></audio>
+   <p class="fine">小棉袄会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
+  </section>
+  <section id="pendingSection" class="panel" hidden>
+   <h2>帮你记下这一条，好吗？</h2>
+   <div class="pending">
+    <div id="pendingText" class="big"></div>
+    <p id="pendingHelp" class="fine"></p>
+    <div class="row"><button id="confirm" type="button" class="primary grow">确认保存</button><button id="discard" class="secondary grow" type="button">不保存</button></div>
+   </div>
+  </section>
+  <section id="wordsSection" class="panel">
+   <h2>刚才聊到了</h2>
+   <div id="conversation" class="transcript muted" data-empty="true" aria-live="polite">接通后，这一通聊天的文字会显示在这里。</div>
+  </section>
+  <div id="privateArea" hidden>
+   <section class="panel" id="chatArchivePanel">
+    <h2>以前聊过的话</h2>
+    <p class="fine">妈妈说的话会自动保存成文字。识别可能有误，可以删掉不准确的内容。</p>
+    <div id="chatArchiveItems" class="muted">还没有聊天归档。</div>
+   </section>
+   <details class="panel">
+    <summary>已确认的健康记录</summary>
+    <div id="records" class="muted">还没有记录。</div>
+    <form id="manualForm" class="entry-form">
+     <label for="kind">补记一条</label>
+     <select id="kind">
+      <option value="feeling">今天的感受</option><option value="medication_draft">用药清单（待医生核对）</option><option value="lipids">血脂检验报告（待核对）</option>
+     </select>
+     <label for="manualText">要记下什么？</label>
+     <textarea id="manualText" rows="2" maxlength="1000" required></textarea>
+     <button type="submit" class="secondary wide">先核对，再保存</button>
+    </form>
+   </details>
+   <button id="logout" class="secondary" type="button">退出家庭模式</button>
+  </div>
+  </div>
+  <section id="trendsPanel" class="panel" aria-labelledby="trendsTitle">
+   <div class="trend-heading">
+    <h2 id="trendsTitle">妈妈的点滴</h2>
+   </div>
+   <form id="feelingForm" class="entry-form feeling-form" hidden>
+    <label for="feelingScore">郑妈妈，今天身体感觉怎样？</label>
+    <div class="entry-row">
+     <select id="feelingScore" required>
+      <option value="">选一下今天的感受</option><option value="1">不太舒服</option><option value="2">还可以</option><option value="3">挺舒服</option>
+     </select>
+     <button class="primary" type="submit">记下感受</button>
+    </div>
+    <p id="feelingStatus" class="entry-status" role="status"></p>
+   </form>
+   <div class="trend-switch" aria-label="选择查看时间">
+    <button id="trendWeek" type="button" aria-pressed="true">最近一周</button>
+    <button id="trendMonth" type="button" aria-pressed="false">最近一个月</button>
+   </div>
+   <p id="trendPeriod" class="fine"></p>
+   <p class="fine">空白表示当天没有记录。</p>
+   <p id="trendStatus" class="fine" role="status" hidden></p>
+   <div id="trendCharts" class="trend-grid" aria-live="polite"></div>
+  </section>
+  <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
+ </main>
+ <script type="module" src="./app.js?v=20261201-trends"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+#morning {
+  overflow: hidden;
+  padding: 0;
+  scroll-margin-top: 14px;
+}
+
+.morning-cover {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2 / 1;
+  background: linear-gradient(#f6ccd0, #e9beb8 45%, #9badb1 48%, #e0b0aa);
+}
+
+.morning-cover img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 55%;
+  transform: scale(1.025);
+}
+
+.morning-water {
+  position: absolute;
+  inset: 43% -8% -15%;
+  opacity: .34;
+  background: repeating-radial-gradient(ellipse at 59% 105%, transparent 0 11%, #ffe9d8 11.6%, transparent 12.7% 18%);
+  mask-image: radial-gradient(ellipse at 43% 41%, #000 5%, transparent 69%);
+  mix-blend-mode: screen;
+  animation: morning-tide 4.8s ease-in-out both;
+}
+
+.morning[data-playing="true"] .morning-water {
+  animation-duration: 9s;
+  animation-iteration-count: infinite;
+}
+
+@keyframes morning-tide {
+  0%, 100% { transform: translateY(-1%) scale(1); opacity: .34; }
+  52% { transform: translateY(4%) scale(1.08); opacity: .58; }
+}
+
+.morning-details {
+  padding: 18px clamp(16px, 4vw, 24px) 14px;
+  background: linear-gradient(165deg, #fff6f6, #fffdfc 75%);
+}
+
+.morning-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.morning-heading h2 {
+  font: 650 clamp(24px, 6vw, 32px)/1.3 "Songti SC", SimSun, serif;
+  margin: 0;
+  color: #763c51;
+}
+
+#morningLength { color: #774758; font-size: 15px; }
+#morningIntro { margin: 8px 0 12px; }
+.morning-tone { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.morning-tone input { width: 22px; height: 22px; margin: 0; accent-color: #9e4166; }
+#morningPlay { background: #9e4166; font-size: 19px; min-height: 56px; }
+#morningProgress { display: block; width: 100%; height: 8px; margin-top: 12px; accent-color: #9e4166; }
+#morningStatus { margin-bottom: 0; font-size: 15px; }
+
+.morning-celebration {
+  margin-top: 14px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, #ffe8ee, #fff2df);
+  border: 1px solid #f1c7d3;
+  border-radius: 14px;
+  color: #743b53;
+  line-height: 1.7;
+}
+.morning-celebration strong { font-size: 22px; }
+.morning-celebration p { margin: 4px 0 0; font-size: 17px; }
+.morning-celebration[data-fresh="true"] { animation: morning-celebrate .7s ease-out both; }
+@keyframes morning-celebrate {
+  from { opacity: .55; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morning-water, .morning[data-playing="true"] .morning-water,
+  .morning-celebration[data-fresh="true"] { animation: none; }
+}
