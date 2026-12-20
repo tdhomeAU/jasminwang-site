@@ -41,6 +41,11 @@ function openHomeChat(forCare){
  $("chatPanel").hidden=false;
  $("chatToggle").setAttribute("aria-expanded","true");
  $("careVoiceGuide").hidden=!forCare;
+ $("careVoiceProvider").hidden=!forCare;
+ $("chatPanel").classList.toggle("care-voice",forCare);
+ $("start").textContent=forCare?"开始语音记录":"开始聊天";
+ $("stop").textContent=forCare?"结束记录":"结束聊天";
+ if(!active)status("");
  $("chatPanel").scrollIntoView({block:"start"});
 }
 
@@ -74,7 +79,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline";
+ trends.src="./care.html?home=1&layout=inline&v=patterns";
  trends.hidden=false;
  $("familyTrendAccess").hidden=true;
  dashboard.enableFamily();
@@ -309,7 +314,7 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
 }
 async function startVoice(){
  if(active)return;
- if(!el.consent.checked){status("请先勾选上方的知情说明，再开始语音。",true);el.consent.focus();return;}
+ if(!careVoiceMode&&!el.consent.checked){status("请先勾选上方的知情说明，再开始语音。",true);el.consent.focus();return;}
  // Unlock the phone's audio output during the same tap that starts the call.
  let audioUnlock=null;
  try{
@@ -320,11 +325,12 @@ async function startVoice(){
   }
  }catch(error){console.info("Web Audio output unlock unavailable",error?.name);}
  await initialSession;
+ if(careVoiceMode&&role!=="member"){status("请从家庭专属链接打开语音记录。",true);return;}
  if(!role){
   try{const session=await api("auth","POST",{action:"guest",consent:true});role=session.role;try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
   catch(error){status("暂时不能开始聊天："+error.message,true);return;}
  }
- try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}
+ if(!careVoiceMode){try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status("当前浏览器不支持实时语音，请用最新版手机浏览器。",true);return;}
  el.start.disabled=true;el.stop.disabled=false;el.start.setAttribute("aria-busy","true");status("正在申请麦克风并连接语音…");
   const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,timeout:null,audioUnlock};

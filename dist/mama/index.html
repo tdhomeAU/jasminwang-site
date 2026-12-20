@@ -31,6 +31,10 @@
  #homeCareTrends{width:100%;height:460px;border:0;display:block}
  .other-routines{margin-top:14px;padding:12px 15px;border:1px solid #f4dce3;border-radius:18px;background:#fffdfd}
  .other-routines>summary{cursor:pointer;font-weight:700;padding:5px}
+ #todayEnglish,.hero-copy>p{display:none}
+ #chatPanel.care-voice #consentPanel,#chatPanel.care-voice #wordsSection,#chatPanel.care-voice #privateArea,#chatPanel.care-voice .chat-only{display:none}
+ #chatPanel.care-voice .mic{width:100%;height:auto;border:0;border-radius:14px;font-size:18px;padding:14px;margin:0 0 8px}
+ #chatPanel.care-voice #status{min-height:0;margin-top:8px}
  #morningAlternative{margin-top:8px}
  .mic{width:174px;height:174px;border-radius:50%;background:linear-gradient(145deg,#df7896,#b9476d);color:white;display:block;margin:18px auto;font-size:24px;border:8px solid #ffe2eb;box-shadow:0 11px 30px #b958783b}
  .mic[aria-busy=true]{background:#bd7890;border-color:#ffedf2}
@@ -63,11 +67,10 @@
    <iframe id="homeCareTrends" title="血压与用药记录" hidden></iframe>
    <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
-  <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
   <div id="chatPanel" aria-label="语音聊天" hidden>
    <section id="careVoiceGuide" class="panel" hidden>
     <h2>语音记血压和用药</h2>
-    <p class="muted">可以说“刚刚量血压，高压 136，低压 82”，或者“今天早上 8 点吃了某药 5 毫克”。小棉袄先把听到的内容写出来，核对后说“确认记录”即可。</p>
+    <p class="fine">可以说“刚刚量血压，高压 136，低压 82”。</p>
     <button id="backToHomeCare" type="button" class="secondary">回到记录和趋势</button>
    </section>
   <section id="consentPanel" class="panel">
@@ -76,15 +79,16 @@
    <label style="font-weight:400;display:flex;align-items:flex-start;gap:10px;line-height:1.7;font-size:15px"><input id="consent" type="checkbox" style="width:22px;height:22px;flex:0 0 22px;margin-top:3px">我已了解并同意</label>
   </section>
   <section id="voicePanel" class="panel">
-   <h2>今天想跟我聊聊吗？</h2>
-   <p class="muted">只需开始时点一次。接通后一直聊，不用每句话按按钮；说完停一停，我会接着回答，你也可以随时插话。</p>
-   <p id="chatMemoryStatus" class="fine" hidden>正在打开家庭资料库…</p>
-   <p id="familyVoiceIdentity" class="fine" hidden>小棉袄会用家人的音色生成语音，是 AI 在和你聊天。</p>
+   <h2 class="chat-only">和小棉袄聊天</h2>
+   <p class="muted chat-only">只需开始时点一次。接通后一直聊，不用每句话按按钮；说完停一停，我会接着回答，你也可以随时插话。</p>
+   <p id="chatMemoryStatus" class="fine chat-only" hidden>正在打开家庭资料库…</p>
+   <p id="familyVoiceIdentity" class="fine chat-only" hidden>小棉袄会用家人的音色生成语音，是 AI 在和你聊天。</p>
    <button id="start" class="mic" type="button">🎙️<br>开始聊天</button>
    <button id="stop" class="wide secondary" type="button" disabled>结束聊天</button>
    <p id="status" role="status">准备好时，点「开始聊天」</p>
+   <p id="careVoiceProvider" class="fine" hidden>语音由阿里云转写。</p>
    <audio id="remoteAudio" autoplay playsinline controls aria-label="听小棉袄的语音回复" style="width:100%;margin-top:10px"></audio>
-   <p class="fine">小棉袄会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
+   <p class="fine chat-only">小棉袄会用声音回答。如果没听见，点一下播放器的播放键，或检查手机媒体音量。</p>
   </section>
   <section id="pendingSection" class="panel" hidden>
    <h2>帮你记下这一条，好吗？</h2>
@@ -123,6 +127,7 @@
   </div>
   <details id="otherRoutines" class="other-routines">
    <summary>其他日常</summary>
+  <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
    <h2 id="dailyTitle">今天的清单</h2>
    <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
@@ -209,6 +214,6 @@
   </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-all-in-one"></script>
+ <script type="module" src="./app.js?v=20261220-care-patterns"></script>
 </body>
 </html>

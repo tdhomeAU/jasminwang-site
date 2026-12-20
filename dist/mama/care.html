@@ -10,9 +10,6 @@ a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px
 #actions{background:#fff;border:1px solid #f1dbe0;border-radius:20px;padding:16px;margin:18px 0}
 #actions .entry-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 #voiceLink{display:grid;place-items:center;text-decoration:none;border-radius:12px;background:#fae8ee;font-weight:650;text-align:center}
-.metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 18px}
-.metric{background:#f8f0f3;border-radius:12px;padding:10px;min-width:0}
-.metric strong{display:block;font-size:clamp(16px,3vw,25px)}
 #chart{padding-top:5px;border-radius:12px;background:#fffcfd}
 section,form,article{background:white;border:1px solid #f1dbe0;border-radius:20px;padding:18px;margin:14px 0}
 button,input,select,textarea{font:inherit;color:inherit;min-width:0;border:1px solid #dbc8ce;background:white;border-radius:12px;min-height:48px;padding:9px;width:100%}
@@ -25,7 +22,7 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 #msg{position:sticky;top:4px;background:#fff4da;color:#773307;padding:10px;z-index:1;border-radius:10px}#msg:empty,[hidden]{display:none!important}
 .item{border-top:1px solid #efdee4;padding:14px 0;overflow-wrap:anywhere;break-inside:avoid}.item b{font-size:20px}
 .bp{color:#ac3159}.low{color:#166b71}.med{color:#6c46a0}
-#chart{overflow-x:auto}#drafts button{margin-bottom:8px;overflow-wrap:anywhere}svg{display:block;width:100%;min-width:560px}#stats{font-size:16px;line-height:1.9}
+#chart{overflow-x:auto}#drafts button{margin-bottom:8px;overflow-wrap:anywhere}svg{display:block;width:100%;min-width:560px}
 #queue button{margin-top:6px;text-align:left}#review{border:2px solid #a13359}
 @media(max-width:480px){section,form,article{padding:13px}input,select{font-size:16px}main{padding:14px 10px}.grid{gap:6px}}
 body.home {background:transparent}
@@ -38,7 +35,15 @@ body.home #actions .entry-points button,body.home #voiceLink{padding:9px 4px}
 body.home #actions #bp,body.home #actions #med{background:#a63c60;color:white}
 body.home #actions #pick{font-size:17px}
 body.home #report .row h2{font-size:18px}
-body.home #report .row #today{font-size:14px}
+#reportRange{width:auto;min-width:92px;min-height:40px;margin:0;font-size:15px}
+#latest{padding:10px 0 4px}
+#latest h2,#patterns h3{font-size:16px;margin:0 0 5px}
+.latest-row{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:6px 0;border-bottom:1px solid #f1dbe0}
+.latest-row span{overflow-wrap:anywhere}
+#patterns{margin:16px 0;padding:10px 12px;background:#faf1f4;border-radius:12px}
+#patterns p{font-size:14px;margin:4px 0}
+body.home #latest h2{font-size:16px}
+@media print{#latest{display:none}}
 body.home #report .report-options{margin:8px 0}
 body.home #list{max-height:750px;overflow:auto}
 body.home #inbox{margin:12px 0 0}
@@ -47,13 +52,9 @@ body.home #scrollTip{display:none}
 .record-details:not([open]) #list{display:none}
 @media print{body.home #list{max-height:none;overflow:visible}body .record-details>summary{display:none}}
 body.home svg{min-width:0}
-body.home .metric-grid{margin:2px 0 5px}
-body.home .metric{padding:5px 7px}
-body.home .metric small{font-size:12px}
-body.home .metric strong{font-size:15px}
 body.home .home-legend{font-size:12px;margin:3px 0}
 body.home #chart:has(svg){min-height:95px}
-@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button{display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}#stats{font-size:11pt}@page{margin:14mm}}
+@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button{display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -71,7 +72,6 @@ body.home #chart:has(svg){min-height:95px}
 <h2 id="photoTitle">核对照片</h2>
 <div id="picture"><img id="preview" alt="待核对照片，点击放大"></div>
 <p class="hint" id="explain"></p>
-<label id="permission"><input type="checkbox" id="ai"> 同意将这张照片发送给北京阿里云百炼，自动填表</label>
 <button id="send" class="primary">上传照片</button>
 <div id="tools" hidden>
 <p id="count" class="hint"></p><div id="drafts"></div>
@@ -91,23 +91,25 @@ body.home #chart:has(svg){min-height:95px}
 <label>药名<input name="drug" maxlength="100" required list="drugs"></label><datalist id="drugs"></datalist>
 <label>剂量<input name="dose" maxlength="70" required placeholder="写明单位"></label>
 </div>
-<p class="hint">请按实际服药或测量的时间填写。</p>
 <div class="grid"><button class="primary" id="save">确认保存</button><button type="button" id="cancel">取消</button></div>
 </form>
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div class="row"><h2 id="reportTitle">血压与用药记录</h2></div>
+<div id="latest"><h2>最新记录</h2><div id="latestRows"></div></div>
+<div class="row"><h2 id="reportTitle">血压趋势</h2>
+ <select class="screen" id="reportRange" aria-label="查看范围"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select>
+</div>
 
-<p id="range" class="hint"></p><div id="stats"></div>
+<p id="range" class="hint"></p>
 <div class="screen hint" id="scrollTip" hidden>左右滑动查看完整图表，选择「当日」可放大当天变化。</div><div id="chart"></div>
-<p class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 已服　× 未服</b><br>血压 mmHg · 脉搏 次/分 · 空白时段无记录</p>
+<p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 服药</b>　mmHg</p>
+<div id="patterns"><h3>记录规律</h3><div id="patternRows"></div></div>
 <details id="recordDetails" class="record-details"><summary>查看每条记录</summary>
 <p class="hint">家庭自报，仅供就诊参考。标有“记录时间”的旧条目可能与实际时间不同。待核对照片未计入。</p>
 <div id="list"></div></details>
-<details class="report-options screen"><summary>筛选或导出</summary>
-<div class="grid"><label>截至日期<input type="date" id="end"></label><label>查看范围<select id="days"><option value="1">当日</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select></label></div>
-<div class="grid"><button id="today">回到今天</button><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
+<details class="report-options screen"><summary>导出</summary>
+<div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
 </section>
 </main>
@@ -131,6 +133,7 @@ if(home){
   }
  });
 }
+let archiveEnd='';
 const local=location.protocol==='file:',demo=local&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
 const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
 const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
@@ -161,9 +164,8 @@ function normalize(r){
  return {id:r.id,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
 }
 async function reload(){
- if(!$('end').value||$('end').value>beijing().slice(0,10))$('end').value=beijing().slice(0,10);
  $('report').querySelector('#csv').disabled=true;
- const rev=++version,end=$('end').value,days=+$('days').value;
+ const rev=++version,end=archiveEnd||beijing().slice(0,10),days=+$('reportRange').value;
  const until=Date.parse(end+'T00:00:00+08:00')+86400000,start=until-days*86400000;
  let photos,items;
  if(local){
@@ -187,7 +189,6 @@ async function reload(){
  }
  $('actions').hidden=$('report').hidden=false;
  $('inbox').hidden=home&&photos.length===0;
- if(home)$('reportTitle').textContent=days===7?'最近一周趋势':'血压与用药趋势';
  draw(start,until);
  $('csv').disabled=false;
 }
@@ -225,7 +226,10 @@ form.onsubmit=e=>{
    saved=!duplicate;
   }else saved=!(await api('POST',{entry:x,id:entryID,confirmed:true})).duplicate;
   if(photo&&attached)(photo.done??=[]).push(entryID);
-  form.hidden=true;$('end').value=x.date;
+  form.hidden=true;
+  const age=Math.floor((Date.parse(beijing().slice(0,10))-Date.parse(x.date))/86400000);
+  if(age>=90)archiveEnd=x.date;
+  else if(age>=Number($('reportRange').value))$('reportRange').value=String([7,30,90].find(days=>age<days));
   await reload();msg(saved?'已保存 · '+x.time+' '+describe(x):'这条记录已经存在，没有重复保存。');
   if(attached&&photo){buttons();$('tools').scrollIntoView()}else $('report').scrollIntoView();
  });
@@ -254,11 +258,11 @@ $('file').onchange=()=>run(async()=>{
 function showPhoto(p,saved){
  photo=p;photo.saved=saved;form.hidden=true;$('review').hidden=false;
  $('preview').src=p.image;$('preview').className='';
- $('ai').checked=false;$('permission').hidden=!vision||!!p.drafts;
  $('photoTitle').textContent=saved?'对照照片核实':'照片预览';
- $('explain').textContent=local?'本机版不联网识别。可先保存照片，稍后对照填写。':'仅用虚构测试资料。拍清整张周表。上传后家庭成员可查看，点图放大。';
+ $('explain').textContent=vision&&!p.drafts?'上传后由阿里云识别，核对后再入表。':!p.drafts?'保存后可对照照片填写。':'';
+ $('explain').hidden=!$('explain').textContent;
  $('send').hidden=saved&&(!vision||!!p.drafts);
- $('send').textContent=saved?'识别并填表':local?'保存到本机':'上传到家庭记录';
+ $('send').textContent=vision?(saved?'重新识别':'上传并识别'):'保存照片';
  $('tools').hidden=!saved;buttons();$('review').scrollIntoView();
 }
 $('preview').onclick=()=>$('preview').classList.toggle('zoom');
@@ -275,12 +279,11 @@ function buttons(){
  });
 }
 bind('send',async()=>{
- const ai=vision&&$('ai').checked;
  if(!photo.saved){
   if(local)await cache('add',photo);else await api('POST',{id:photo.id,image:photo.image});
   showPhoto(photo,true);await reload();msg('照片已保存，可以稍后核对。');
- }else if(!ai)throw Error('请先勾选这张照片的识别授权。');
- if(ai){
+ }
+ if(vision&&!photo.drafts){
   msg('照片已上传，正在识别…');
   const result=await api('POST',{id:photo.id,recognize:true,consent:true});
   photo.done=result.done;
@@ -300,18 +303,95 @@ function entryValues(x){
 function describe(x){
  return x.type==='bp'?((x.sys||'？')+' / '+(x.dia||'？')+(x.pulse?'　脉搏 '+x.pulse:'')):[x.state||'待确认',x.drug||'药名未填',x.dose].filter(Boolean).join(' ');
 }
+function mean(numbers){
+ return numbers.reduce((sum,value)=>sum+value,0)/numbers.length;
+}
+
+function median(numbers){
+ const sorted=[...numbers].sort((a,b)=>a-b);
+ const middle=Math.floor(sorted.length/2);
+ return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+}
+
+function periodComparison(readings){
+ const slots=['早晨','下午','夜间'];
+ const days=new Map();
+ for(const row of readings){
+  const hour=Number(row.time.slice(0,2));
+  const slot=hour>=5&&hour<12?0:hour>=12&&hour<18?1:2;
+  if(!days.has(row.date))days.set(row.date,[[],[],[]]);
+  days.get(row.date)[slot].push(Number(row.sys));
+ }
+ const daysWithSlots=[...days.values()];
+ let best;
+ for(let left=0;left<slots.length;left++){
+  for(let right=left+1;right<slots.length;right++){
+   const paired=daysWithSlots.filter(day=>day[left].length&&day[right].length);
+   if(paired.length<2)continue;
+   const difference=mean(paired.map(day=>mean(day[left])-mean(day[right])));
+   if(!best||paired.length>best.count||(paired.length===best.count&&Math.abs(difference)>Math.abs(best.difference))){
+    best={left,right,count:paired.length,difference};
+   }
+  }
+ }
+ if(!best)return '';
+ const {left,right,count,difference}=best;
+ const rounded=Math.round(Math.abs(difference));
+ if(!rounded)return `${count} 天有可比记录，${slots[left]}和${slots[right]}的平均高压接近。`;
+ return `在 ${count} 天的同日对照里，${slots[difference>0?left:right]}的平均高压比${slots[difference>0?right:left]}高约 ${rounded} mmHg。`;
+}
+
+function medicationComparison(readings,medications){
+ const byDay=new Map();
+ for(const row of readings){
+  if(!byDay.has(row.date))byDay.set(row.date,[]);
+  byDay.get(row.date).push(row);
+ }
+ const doses=[...new Map(medications.filter(x=>!x.legacy&&x.state==='已服').map(row=>[instant(row),row])).values()];
+ const windowMs=2*60*60*1000;
+ const pairs=[];
+ doses.forEach((dose,index)=>{
+  const time=instant(dose);
+  if((index>0&&time-instant(doses[index-1])<windowMs*2)||
+     (index<doses.length-1&&instant(doses[index+1])-time<windowMs*2))return;
+  const sameDay=byDay.get(dose.date)||[];
+  const before=[...sameDay].reverse().find(row=>instant(row)<time&&time-instant(row)<=windowMs);
+  const after=sameDay.find(row=>instant(row)>time&&instant(row)-time<=windowMs);
+  if(before&&after)pairs.push({date:dose.date,sys:Number(after.sys)-Number(before.sys),dia:Number(after.dia)-Number(before.dia)});
+ });
+ if(pairs.length<3||new Set(pairs.map(p=>p.date)).size<2)return '';
+ const format=n=>{const rounded=Math.round(n);return rounded>0?'+'+rounded:rounded===0?'0':String(rounded)};
+ return `${pairs.length} 次服药前后各两小时内有测量，高压变化中位数 ${format(median(pairs.map(p=>p.sys)))}、低压 ${format(median(pairs.map(p=>p.dia)))} mmHg。仅为时间对照。`;
+}
+
+function renderPatterns(readings,medications){
+ const target=$('patternRows');
+ target.replaceChildren();
+ $('patterns').hidden=readings.length===0;
+ if(!readings.length)return;
+ const sys=readings.map(row=>Number(row.sys)),dia=readings.map(row=>Number(row.dia));
+ const range=numbers=>{const min=Math.min(...numbers),max=Math.max(...numbers);return min===max?String(min):min+'–'+max};
+ const values=[`高压 ${range(sys)}，低压 ${range(dia)} mmHg（${readings.length} 次）。`];
+ const timed=readings.filter(row=>!row.legacy);
+ const period=periodComparison(timed),medication=medicationComparison(timed,medications);
+ if(period)values.push(period);
+ if(medication)values.push(medication);
+ if(!period&&!medication)values.push('目前的记录还不足以比较时段或服药前后。');
+ for(const value of values)target.append(el('p',value));
+}
+
 function draw(start,end){
  $('range').textContent=beijing(start).slice(0,10)+' 至 '+beijing(end-1).slice(0,10)+' · 北京时间';
  const bp=rows.filter(x=>x.type==='bp'),med=rows.filter(x=>x.type==='med');
- const span=k=>{const a=bp.map(x=>+x[k]);return Math.min(...a)+'–'+Math.max(...a)};
- $('stats').replaceChildren();
- $('stats').className='metric-grid';
- for(const [label,value,color] of [['高压范围',bp.length?span('sys'):'—','bp'],['低压范围',bp.length?span('dia'):'—','low'],['测量 / 已服',bp.length+' 次 / '+med.filter(x=>x.state==='已服').length+' 条','med']]){
-  const metric=el('div','','metric');
-  metric.append(el('small',label),el('strong',value,color));
-  $('stats').append(metric);
+ const latest=$('latestRows');
+ latest.replaceChildren();
+ for(const x of [...rows].reverse().slice(0,3)){
+  const summary=el('div','','latest-row');
+  summary.append(el('small',[x.date.slice(5),x.time].join(' ')),el('span',describe(x),x.type==='bp'?'bp':'med'));
+  latest.append(summary);
  }
- // The detailed list retains previously saved medication statuses.
+ $('latest').hidden=rows.length===0;
+ renderPatterns(bp,med);
 
  $('drugs').replaceChildren(...[...new Set(med.map(x=>x.drug).filter(Boolean))].map(v=>el('option',v)));
  const values=bp.flatMap(x=>[+x.sys,+x.dia]);
@@ -334,6 +414,7 @@ function draw(start,end){
  }
  for(const x of med)svg+='<text text-anchor="middle" fill="#6c46a0" font-size="21" x="'+X(x)+'" y="229">'+(x.state==='已服'?'◆':'×')+'</text>';
  $('chart').innerHTML=rows.length?svg+'</svg>':'<p>这段时间还没有记录</p>';
+ $('chartLegend').hidden=rows.length===0;
  $('scrollTip').hidden=$('chart').scrollWidth<=$('chart').clientWidth;
  $('list').replaceChildren();
  for(const x of [...rows].reverse()){
@@ -351,7 +432,7 @@ bind('csv',()=>{
  const lines=[['日期','时间（北京）','来源','高压 mmHg','低压 mmHg','脉搏 次/分','药名','用量','服药情况','当时情况','症状或反应','备注'],...rows.map(x=>[x.date,x.time,x.legacy?'旧记录时间':x.photo?'照片核对':x.voice?'语音核对':'手填',x.sys,x.dia,x.pulse,x.drug,x.dose,x.type==='med'?x.state:'',x.context,x.symptom,x.note])];
  const quote=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
  const a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
- a.download='血压用药-'+$('end').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ a.download='血压用药-'+(archiveEnd||beijing().slice(0,10))+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
 let recordDetailsWasOpen=false;
 window.addEventListener('beforeprint',()=>{
@@ -360,10 +441,8 @@ window.addEventListener('beforeprint',()=>{
 });
 window.addEventListener('afterprint',()=>{$('recordDetails').open=recordDetailsWasOpen});
 $('print').onclick=()=>window.print();
-bind('today',()=>{$('end').value=beijing().slice(0,10);$('days').value='1';return reload()});
 bind('refresh',reload);
-$('end').onchange=$('days').onchange=()=>run(reload);
-$('end').value=$('end').max=beijing().slice(0,10);
+$('reportRange').onchange=()=>{archiveEnd='';return run(reload)};
 $('back').hidden=local;
 $('voiceLink').hidden=local&&!demo;
 if(home)$('voiceLink').onclick=event=>{event.preventDefault();tellHome('mama:openCareVoice')};
