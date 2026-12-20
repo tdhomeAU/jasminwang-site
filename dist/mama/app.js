@@ -7,6 +7,7 @@ let recentRecords=[],recentArchive=[];
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
+let homeCareReady=false, voiceCareHandoff=null;
 let careVoiceMode=new URLSearchParams(location.search).has("careVoice");
 const greetedDayKey="mama_voice_greeted_day";
 let greetedDay="";
@@ -73,7 +74,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1";
+ trends.src="./care.html?home=1&layout=inline";
  trends.hidden=false;
  $("familyTrendAccess").hidden=true;
  dashboard.enableFamily();
@@ -143,10 +144,25 @@ function showPending(next,help="这是根据语音识别的草稿，可能有错
  $("pendingHelp").textContent=help;
  el.pending.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
+function sendHomeCare(type,data){
+ $("homeCareTrends").contentWindow?.postMessage({type,data},location.origin);
+}
+function closeHomeChat(){
+ if(active)stopVoice();
+ $("chatPanel").hidden=true;
+ $("chatToggle").setAttribute("aria-expanded","false");
+}
 function reviewVoiceCare(){
  if(!pending?.entry)return;
- sessionStorage.setItem("mama-voice-care-draft",JSON.stringify(pending.entry));
- location.href="./care.html";
+ voiceCareHandoff=pending.entry;
+ pending=null;
+ el.pending.hidden=true;
+ closeHomeChat();
+ $("homeCareTrends").scrollIntoView({block:"start"});
+ if(homeCareReady){
+  sendHomeCare("mama:editVoiceDraft",voiceCareHandoff);
+  voiceCareHandoff=null;
+ }
 }
 $("reviewVoiceCare").addEventListener("click",reviewVoiceCare);
 
@@ -158,6 +174,7 @@ async function savePending(){
    if(!completeCareSpeech(pending.entry)){reviewVoiceCare();return;}
    const result=await api("care","POST",{id:pending.id,entry:pending.entry,confirmed:true});
    status(result.duplicate?"这条记录已存在。":"已保存到血压与用药记录。");
+   sendHomeCare("mama:refreshCare");
   }else{
    await api("records","POST",pending);
    status("已确认并保存到健康日记。");
@@ -521,14 +538,11 @@ el.stop.addEventListener("click",()=>stopVoice());
 window.addEventListener("pagehide",()=>stopVoice("已结束。"));
 $("chatToggle").addEventListener("click",()=>{
  if($("chatPanel").hidden){openHomeChat(false);return;}
- if(active)stopVoice();
- $("chatPanel").hidden=true;
- $("chatToggle").setAttribute("aria-expanded","false");
+ closeHomeChat();
 });
-document.querySelector('a[href="?careVoice=1"]').addEventListener("click",event=>{
- event.preventDefault();
- if(active)stopVoice();
- openHomeChat(true);
+$("backToHomeCare").addEventListener("click",()=>{
+ closeHomeChat();
+ $("homeCareTrends").scrollIntoView({block:"start"});
 });
 $("otherRoutines").addEventListener("toggle",()=>{
  if($("otherRoutines").open)dashboard.render();
@@ -536,7 +550,18 @@ $("otherRoutines").addEventListener("toggle",()=>{
 window.addEventListener("message",event=>{
  const trends=$("homeCareTrends");
  if(event.origin!==location.origin||event.source!==trends.contentWindow)return;
- const height=event.data?.mamaCareChartHeight;
- if(Number.isFinite(height)&&height>0&&height<=600)trends.style.height=Math.ceil(height)+"px";
+ const {type,data}=event.data||{};
+ if(type==="mama:careHeight"&&Number.isFinite(data)&&data>0&&data<=10000)trends.style.height=Math.ceil(data)+"px";
+ if(type==="mama:openCareVoice"){
+  if(active&&!careVoiceMode)stopVoice();
+  openHomeChat(true);
+ }
+ if(type==="mama:careReady"){
+  homeCareReady=true;
+  if(voiceCareHandoff){
+   sendHomeCare("mama:editVoiceDraft",voiceCareHandoff);
+   voiceCareHandoff=null;
+  }
+ }
 });
 const initialSession=init();

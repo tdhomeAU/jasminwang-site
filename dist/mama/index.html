@@ -27,13 +27,8 @@
  button:disabled{opacity:.45;cursor:not-allowed}.wide{width:100%}
  input,textarea{font:inherit;font-size:18px;line-height:1.5;border-radius:12px;padding:12px;width:100%;border:1px solid #b8d0c0;background:white}
  label{display:block;margin:12px 0 6px;font-weight:600}
- .home-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
- .home-action{display:grid;place-items:center;text-align:center;min-height:48px;padding:8px;border-radius:14px;background:#fae8ed;color:#81394f;text-decoration:none;font-size:17px;font-weight:700}
- .home-action.important{background:#a63c60;color:white}
- .home-action:focus-visible,summary:focus-visible{outline:3px solid #d17796;outline-offset:3px}
- .home-trends-title{margin-top:20px}
- #homeCareTrends{width:100%;height:260px;border:0;display:block}
- .all-records{margin-top:8px}
+ summary:focus-visible{outline:3px solid #d17796;outline-offset:3px}
+ #homeCareTrends{width:100%;height:460px;border:0;display:block}
  .other-routines{margin-top:14px;padding:12px 15px;border:1px solid #f4dce3;border-radius:18px;background:#fffdfd}
  .other-routines>summary{cursor:pointer;font-weight:700;padding:5px}
  #morningAlternative{margin-top:8px}
@@ -64,16 +59,8 @@
   </header>
   <section class="panel" aria-labelledby="careHomeTitle">
    <h2 id="careHomeTitle">血压与用药</h2>
-   <div class="home-actions">
-    <a class="home-action important" href="./care.html#bp">记血压</a>
-    <a class="home-action important" href="./care.html#med">记用药</a>
-    <a class="home-action" href="./care.html#photo">拍照记录</a>
-    <a class="home-action" href="?careVoice=1">语音记录</a>
-   </div>
-   <h3 class="home-trends-title">最近一周趋势</h3>
-   <p class="fine" id="familyTrendAccess">打开家庭专属链接后，这里会显示血压和服药趋势。</p>
-   <iframe id="homeCareTrends" title="最近一周血压及用药趋势" hidden></iframe>
-   <a class="home-action all-records" href="./care.html">查看全部记录与导出</a>
+   <p class="fine" id="familyTrendAccess">请从原来的家庭专属链接打开，即可在这里记录和查看血压。</p>
+   <iframe id="homeCareTrends" title="血压与用药记录" hidden></iframe>
    <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
   <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
@@ -81,7 +68,7 @@
    <section id="careVoiceGuide" class="panel" hidden>
     <h2>语音记血压和用药</h2>
     <p class="muted">可以说“刚刚量血压，高压 136，低压 82”，或者“今天早上 8 点吃了某药 5 毫克”。小棉袄先把听到的内容写出来，核对后说“确认记录”即可。</p>
-    <a href="./care.html">查看血压和用药记录</a>
+    <button id="backToHomeCare" type="button" class="secondary">回到记录和趋势</button>
    </section>
   <section id="consentPanel" class="panel">
    <h2>第一次聊天前，请看一下</h2>
@@ -222,6 +209,6 @@
   </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-home-care"></script>
+ <script type="module" src="./app.js?v=20261220-all-in-one"></script>
 </body>
 </html>

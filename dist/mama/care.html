@@ -30,8 +30,22 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 @media(max-width:480px){section,form,article{padding:13px}input,select{font-size:16px}main{padding:14px 10px}.grid{gap:6px}}
 body.home {background:transparent}
 body.home main {padding:0}
-body.home main > :not(#report),body.home #report .row,body.home #report .screen,body.home #report > .hint:not(.home-legend),body.home #list{display:none!important}
-body.home #report{margin:0;padding:0;border:0;background:transparent}
+body.home main>header,body.home main>h1,body.home #mode{display:none}
+body.home #actions,body.home #report{margin:0;padding:0;border:0;background:transparent}
+body.home #report{margin-top:18px}
+body.home #actions .entry-points{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
+body.home #actions .entry-points button,body.home #voiceLink{padding:9px 4px}
+body.home #actions #bp,body.home #actions #med{background:#a63c60;color:white}
+body.home #actions #pick{font-size:17px}
+body.home #report .row h2{font-size:18px}
+body.home #report .row #today{font-size:14px}
+body.home #report .report-options{margin:8px 0}
+body.home #list{max-height:750px;overflow:auto}
+body.home #inbox{margin:12px 0 0}
+body.home #scrollTip{display:none}
+.report-options>summary,.record-details>summary{margin:10px 0}
+.record-details:not([open]) #list{display:none}
+@media print{body.home #list{max-height:none;overflow:visible}body .record-details>summary{display:none}}
 body.home svg{min-width:0}
 body.home .metric-grid{margin:2px 0 5px}
 body.home .metric{padding:5px 7px}
@@ -47,10 +61,11 @@ body.home #chart:has(svg){min-height:95px}
 <p id="mode" class="hint"></p>
 <div id="msg" role="status"></div>
 <div id="actions" hidden>
-<button id="pick" class="big primary">拍照或从相册选图</button>
+<div class="entry-points">
+ <button id="bp">记血压</button><button id="med">记用药</button>
+ <button id="pick">拍照记录</button><a id="voiceLink" href="./?careVoice=1">语音记录</a>
+</div>
 <input hidden type="file" accept="image/*" id="file">
-<p class="hint">可以拍整张周表。拍清年份、日期和已填写的行。</p>
-<div class="entry-points"><button id="bp">记血压</button><button id="med">记用药</button><a id="voiceLink" href="./?careVoice=1">语音记录</a></div>
 </div>
 <section hidden id="review">
 <h2 id="photoTitle">核对照片</h2>
@@ -80,25 +95,41 @@ body.home #chart:has(svg){min-height:95px}
 <div class="grid"><button class="primary" id="save">确认保存</button><button type="button" id="cancel">取消</button></div>
 </form>
 
+<section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div class="row"><h2>血压与用药记录</h2><button class="screen" id="today">回到今天</button></div>
-<div class="grid screen"><label>截至日期<input type="date" id="end"></label><label>查看范围<select id="days"><option value="1">当日</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select></label></div>
+<div class="row"><h2 id="reportTitle">血压与用药记录</h2></div>
+
 <p id="range" class="hint"></p><div id="stats"></div>
 <div class="screen hint" id="scrollTip" hidden>左右滑动查看完整图表，选择「当日」可放大当天变化。</div><div id="chart"></div>
 <p class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 已服　× 未服</b><br>血压 mmHg · 脉搏 次/分 · 空白时段无记录</p>
-<div class="grid screen"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
+<details id="recordDetails" class="record-details"><summary>查看每条记录</summary>
 <p class="hint">家庭自报，仅供就诊参考。标有“记录时间”的旧条目可能与实际时间不同。待核对照片未计入。</p>
-<div id="list"></div>
+<div id="list"></div></details>
+<details class="report-options screen"><summary>筛选或导出</summary>
+<div class="grid"><label>截至日期<input type="date" id="end"></label><label>查看范围<select id="days"><option value="1">当日</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select></label></div>
+<div class="grid"><button id="today">回到今天</button><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
+</details>
 </section>
-<section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id), form=$('entry'), fields=form.elements;
-const home=location.search==='?home=1';
+const home=new URLSearchParams(location.search).get('home')==='1'&&parent!==window;
 document.body.classList.toggle('home',home);
-if(home&&parent!==window){
- const chartRoot=document.querySelector('main');
- new ResizeObserver(()=>parent.postMessage({mamaCareChartHeight:chartRoot.getBoundingClientRect().height},location.origin)).observe(chartRoot);
+function tellHome(type,data){
+ if(home)parent.postMessage({type,data},location.origin);
+}
+if(home){
+ const root=document.querySelector('main');
+ new ResizeObserver(()=>tellHome('mama:careHeight',root.getBoundingClientRect().height+2)).observe(root);
+ window.addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==parent)return;
+  const {type,data}=event.data||{};
+  if(type==='mama:refreshCare')run(reload);
+  if(type==='mama:editVoiceDraft'&&['bp','med'].includes(data?.type)){
+   edit(data.type,data);
+   for(const field of ['date','time'])if(!data[field])fields[field].value='';
+  }
+ });
 }
 const local=location.protocol==='file:',demo=local&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
 const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
@@ -154,7 +185,9 @@ async function reload(){
    showPhoto({...p,...data},true)});
   $('queue').append(b);
  }
- $('actions').hidden=$('inbox').hidden=$('report').hidden=false;
+ $('actions').hidden=$('report').hidden=false;
+ $('inbox').hidden=home&&photos.length===0;
+ if(home)$('reportTitle').textContent=days===7?'最近一周趋势':'血压与用药趋势';
  draw(start,until);
  $('csv').disabled=false;
 }
@@ -320,6 +353,12 @@ bind('csv',()=>{
  const a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  a.download='血压用药-'+$('end').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
+let recordDetailsWasOpen=false;
+window.addEventListener('beforeprint',()=>{
+ recordDetailsWasOpen=$('recordDetails').open;
+ $('recordDetails').open=true;
+});
+window.addEventListener('afterprint',()=>{$('recordDetails').open=recordDetailsWasOpen});
 $('print').onclick=()=>window.print();
 bind('today',()=>{$('end').value=beijing().slice(0,10);$('days').value='1';return reload()});
 bind('refresh',reload);
@@ -327,6 +366,8 @@ $('end').onchange=$('days').onchange=()=>run(reload);
 $('end').value=$('end').max=beijing().slice(0,10);
 $('back').hidden=local;
 $('voiceLink').hidden=local&&!demo;
+if(home)$('voiceLink').onclick=event=>{event.preventDefault();tellHome('mama:openCareVoice')};
+$('recordDetails').open=!home;
 if(demo)$('voiceLink').onclick=e=>{e.preventDefault();msg('手机家庭版会打开「小棉袄」语音聊天。试说“刚刚量血压 136、82”。')};
 $('mode').textContent=demo?'效果预览 · 下方为虚构示例，可切换日期范围。':local?'本机版 · 仅保存在当前浏览器，不同步。清理浏览器会丢失记录，请定期导出。':'家庭测试版 · 仅用虚构资料。记录由家庭成员共享，暂不上传真实病历。';
 run(async()=>{
@@ -336,6 +377,7 @@ run(async()=>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
  await reload();
+ tellHome('mama:careReady');
  if(!local&&!home){
   const stored=sessionStorage.getItem('mama-voice-care-draft');
   if(stored){
