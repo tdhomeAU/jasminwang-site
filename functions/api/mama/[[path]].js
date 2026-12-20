@@ -9,7 +9,10 @@ async function digest(s){return new Uint8Array(await crypto.subtle.digest("SHA-2
 const familyPreviewHost="feature-mama-voice-care-v1.jasminwang-site.pages.dev";
 const familyVoiceId=/^qwen-omni-vc-[A-Za-z0-9_-]{1,100}$/;
 // Only the digest of the randomly generated 32-byte invitation belongs in source.
-const familyPreviewInviteHash=enc.encode("95b5617ad249b33ac2b7fa761ca7a7e68efd6e387544ec674f83925dbd2de92d");
+const familyPreviewInviteHashes=[
+ enc.encode("95b5617ad249b33ac2b7fa761ca7a7e68efd6e387544ec674f83925dbd2de92d"),
+ enc.encode("c2ec577ffd0aebd4c0126178c4f4ac76462d98d49aa40ebdb66c04a13bda2711"),
+];
 const b64url=(s)=>btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function sign(data,secret){
  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -64,7 +67,8 @@ async function recordAuth({request,env},method){
   if(!sessionReady(env))return json({error:"家庭资料库暂时连不上"},503);
   if(typeof body.invite!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.invite))return json({error:"家庭链接无效"},401);
   const hash=Array.from(await digest(body.invite),byte=>byte.toString(16).padStart(2,"0")).join("");
-  if(!byteEqual(enc.encode(hash),familyPreviewInviteHash))return json({error:"家庭链接无效"},401);
+  const hashBytes=enc.encode(hash);
+  if(!familyPreviewInviteHashes.some(expected=>byteEqual(hashBytes,expected)))return json({error:"家庭链接无效"},401);
   return issueSession(env,"member");
  }
  if(!config(env))return json({error:"家庭专属功能尚未配置"},503);
