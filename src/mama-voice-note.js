@@ -19,7 +19,10 @@ function when(segment,stamp){
  const times=[...segment.matchAll(timePattern)];
  if(times.length>1)return {date};
  const [clock]=times;
- if(!clock)return /刚刚|刚才|现在/.test(segment)&&date===today?{date,time:stamp.slice(11)}:{date};
+ if(!clock){
+  const approximate=/\d+\s*点|早上|上午|中午|下午|傍晚|晚上|凌晨|昨|上次|小时[前后]|分钟[前后]|饭前|饭后/.test(segment);
+  return date===today&&!explicit&&!approximate?{date,time:stamp.slice(11)}:{date};
+ }
  let hours=number(clock[2]);
  if(/下午|傍晚|晚上/.test(clock[1]||"")&&hours<12)hours+=12;
  if(clock[1]==="凌晨"&&hours===12)hours=0;
@@ -55,15 +58,24 @@ export function parseMamaVoiceNote(transcript,stamp,id){
  return {entries:entries.slice(0,30),incomplete:incomplete||entries.length>30};
 }
 
-export async function transcribeCareVoice(db,env,id,today,saveEntry,json){
- const row=await db.prepare("SELECT stamp,wav,state,entries FROM mama_voice_notes WHERE id=?").bind(id).first();
- if(!row)return json({error:"找不到这条语音"},404);
- if(row.state==="saved"||row.state==="review")return json({state:row.state,entries:row.entries});
+export async function transcribeCareVoice(db,env,id,today,wav,saveEntry,json){
  const now=Date.now();
- const lock=await db.prepare("UPDATE mama_voice_notes SET state='processing',attempted=? WHERE id=? AND (state='new' OR state='error' OR (state='processing' AND attempted<?)) RETURNING id")
-  .bind(now,id,now-90000).first();
- if(!lock)return json({state:"processing",entries:0});
- let transcript="",saved=0;
+ await db.prepare(`CREATE TABLE IF NOT EXISTS mama_voice_receipts(
+  id TEXT PRIMARY KEY, stamp TEXT NOT NULL, state TEXT NOT NULL,
+  entries INTEGER NOT NULL DEFAULT 0, attempted INTEGER NOT NULL
+ )`).run();
+ // Keep only short-lived request metadata for retries. Never store audio or the transcript.
+ await db.prepare("DELETE FROM mama_voice_receipts WHERE attempted<?").bind(now-2*86400000).run();
+ const lock=await db.prepare(`INSERT INTO mama_voice_receipts(id,stamp,state,attempted) VALUES(?,?,'processing',?)
+  ON CONFLICT(id) DO UPDATE SET state='processing',attempted=excluded.attempted
+  WHERE state='error' OR (state='processing' AND attempted<?)
+  RETURNING stamp`).bind(id,today,now,now-90000).first();
+ if(!lock){
+  const row=await db.prepare("SELECT state,entries FROM mama_voice_receipts WHERE id=?").bind(id).first();
+  return json({state:row?.state||"processing",entries:row?.entries||0});
+ }
+ let saved=0;
+ const recordedDays=new Set();
  try{
   await db.prepare("CREATE TABLE IF NOT EXISTS mama_voice_note_usage(day TEXT PRIMARY KEY,n INTEGER)").run();
   const quota=await db.prepare("INSERT INTO mama_voice_note_usage VALUES(?,1) ON CONFLICT(day) DO UPDATE SET n=n+1 WHERE n<40 RETURNING n").bind(today.slice(0,10)).first();
@@ -71,24 +83,25 @@ export async function transcribeCareVoice(db,env,id,today,saveEntry,json){
   const response=await fetch("https://"+env.MAMA_QWEN_WORKSPACE_ID+".cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions",{
    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.MAMA_QWEN_API_KEY},
    body:JSON.stringify({model:"qwen3-asr-flash",stream:false,asr_options:{language:"zh",enable_itn:true},
-    messages:[{role:"user",content:[{type:"input_audio",input_audio:{data:"data:audio/wav;base64,"+row.wav}}]}]}),
+    messages:[{role:"user",content:[{type:"input_audio",input_audio:{data:"data:audio/wav;base64,"+wav}}]}]}),
    signal:AbortSignal.timeout(28000)
   });
   if(!response.ok)throw new Error("Transcription failed");
   const text=(await response.json()).choices?.[0]?.message?.content;
   if(typeof text!=="string")throw new Error("No transcript");
-  transcript=text.trim().slice(0,2000);
-  const parsed=parseMamaVoiceNote(transcript,row.stamp,id);
+  const parsed=parseMamaVoiceNote(text.trim().slice(0,2000),lock.stamp,id);
   for(const [index,entry] of parsed.entries.entries()){
-   const record=await saveEntry(db,id+"-"+index,entry);
-   if(record)saved++;
-   else parsed.incomplete=true;
+   const result=await saveEntry(db,id+"-"+index,entry);
+   if(result){
+    saved++;
+    recordedDays.add(entry.date);
+   }else parsed.incomplete=true;
   }
-  const state=saved&&!parsed.incomplete?"saved":"review";
-  await db.prepare("UPDATE mama_voice_notes SET state=?,transcript=?,entries=? WHERE id=?").bind(state,transcript,saved,id).run();
-  return json({state,entries:saved});
+  const state=saved?(parsed.incomplete?"partial":"saved"):"ignored";
+  await db.prepare("UPDATE mama_voice_receipts SET state=?,entries=? WHERE id=?").bind(state,saved,id).run();
+  return json({state,entries:saved,date:recordedDays.size===1?[...recordedDays][0]:undefined});
  }catch{
-  await db.prepare("UPDATE mama_voice_notes SET state='error',transcript=?,entries=? WHERE id=?").bind(transcript,saved,id).run();
+  await db.prepare("UPDATE mama_voice_receipts SET state='error',entries=? WHERE id=?").bind(saved,id).run();
   return json({state:"error",entries:saved});
  }
 }

@@ -79,7 +79,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=clear-chart";
+ trends.src="./care.html?home=1&layout=inline&v=voice-to-entry";
  trends.hidden=false;
  $("familyTrendAccess").hidden=true;
  dashboard.enableFamily();

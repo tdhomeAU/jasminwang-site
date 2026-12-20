@@ -414,17 +414,8 @@ async function care({request,env},method,role){
  await db.prepare("CREATE TABLE IF NOT EXISTS mama_photos (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, image TEXT NOT NULL, drafts TEXT)").run();
  const vision=!!(env.MAMA_QWEN_API_KEY&&/^[a-zA-Z0-9_-]{6,100}$/.test(env.MAMA_QWEN_WORKSPACE_ID||""));
  const today=new Date(Date.now()+28800000).toISOString().slice(0,16);
- await db.prepare(`CREATE TABLE IF NOT EXISTS mama_voice_notes (
-  id TEXT PRIMARY KEY, stamp TEXT NOT NULL, wav TEXT NOT NULL,
-  state TEXT NOT NULL DEFAULT 'new', transcript TEXT, entries INTEGER NOT NULL DEFAULT 0, attempted INTEGER NOT NULL DEFAULT 0
- )`).run();
  if(method==="GET"){
-  if(url.searchParams.has("voice")){
-   const row=await db.prepare("SELECT wav FROM mama_voice_notes WHERE id=?").bind(url.searchParams.get("voice")).first();
-   if(!row)return json({error:"语音已移除"},404);
-   const bytes=Uint8Array.from(atob(row.wav),c=>c.charCodeAt(0));
-   return new Response(bytes,{headers:{"Content-Type":"audio/wav","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
-  }
+  if(url.searchParams.has("voice"))return json({error:"录音仅用于转写"},404);
   if(url.searchParams.has("id")){
    const row=await db.prepare("SELECT image,drafts FROM mama_photos WHERE id=?").bind(url.searchParams.get("id")).first();
    if(!row)return json({error:"照片已移除"},404);
@@ -436,26 +427,21 @@ async function care({request,env},method,role){
   const until=Date.parse(end+"T00:00:00+08:00")+86400000;
   const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed') AND created_at>=? AND created_at<? ORDER BY created_at").bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
   const photos=await db.prepare("SELECT id,stamp FROM mama_photos ORDER BY stamp DESC").all();
-  const voices=await db.prepare("SELECT id,stamp,state,transcript,entries FROM mama_voice_notes WHERE stamp BETWEEN ? AND ? ORDER BY stamp DESC")
-   .bind(new Date(until-days*86400000+28800000).toISOString().slice(0,16),end+"T23:59").all();
-  return json({vision,photos:photos.results,voices:voices.results,records:rows.results.map(r=>({...r,content:JSON.parse(r.content)}))});
+  return json({vision,photos:photos.results,records:rows.results.map(r=>({...r,content:JSON.parse(r.content)}))});
  }
  const b=await getBody(request,1300000).catch(()=>null);
  if(!b||!/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/.test(b.id))return bad();
  if(method==="DELETE"){
-  await db.prepare(b.voice?"DELETE FROM mama_voice_notes WHERE id=?":b.photo?"DELETE FROM mama_photos WHERE id=?":"DELETE FROM mama_health_records WHERE id=? AND json_extract(content,'$.care')=1").bind(b.id).run();
+  await db.prepare(b.photo?"DELETE FROM mama_photos WHERE id=?":"DELETE FROM mama_health_records WHERE id=? AND json_extract(content,'$.care')=1").bind(b.id).run();
   return json({ok:true});
  }
- if(b.wav||b.transcribeVoice===true){
+ if(b.wav){
   if(!vision)return json({error:"语音转写暂不可用"},503);
-  if(b.wav){
-   if(typeof b.wav!=="string"||b.wav.length>1100000||!/^UklGR[A-Za-z0-9+/]+=*$/.test(b.wav))return bad();
-   let pcm;
-   try{pcm=atob(b.wav);}catch{return bad();}
-   if(pcm.length<3200||pcm.slice(8,16)!=="WAVEfmt "||pcm.slice(36,40)!=="data")return bad();
-   await db.prepare("INSERT OR IGNORE INTO mama_voice_notes(id,stamp,wav) VALUES(?,?,?)").bind(b.id,today,b.wav).run();
-  }
-  return transcribeCareVoice(db,env,b.id,today,saveCareEntry,json);
+  if(typeof b.wav!=="string"||b.wav.length>1100000||!/^UklGR[A-Za-z0-9+/]+=*$/.test(b.wav))return bad();
+  let pcm;
+  try{pcm=atob(b.wav);}catch{return bad();}
+  if(pcm.length<3200||pcm.slice(8,16)!=="WAVEfmt "||pcm.slice(36,40)!=="data")return bad();
+  return transcribeCareVoice(db,env,b.id,today,b.wav,saveCareEntry,json);
  }
  if(b.image){
   if(typeof b.image!=="string"||!b.image.startsWith("data:image/jpeg;base64,/9j/")||b.image.length>1200000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.image))return bad();

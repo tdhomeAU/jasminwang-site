@@ -18,10 +18,6 @@ a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px
 #dailyTable .record-edit:hover{text-decoration:underline}
 #reportDate{width:auto;margin:0;font-size:15px;min-height:42px}
 .print-date{display:none}
-#voiceNotes h3{font-size:16px;margin:7px 0}
-.voice-row{font-size:14px;border-bottom:1px solid #eee1e6;padding:8px 0}
-.voice-row audio{display:block;width:100%;height:36px;margin:4px 0}
-.voice-row summary{margin-top:4px}
 #reportTitle{margin:0}
 .day-heading{border-top:1px solid #e8d7df;padding-top:15px;margin-top:20px}
 #chartTitle,#tableTitle{font-size:17px;margin:16px 0 6px}
@@ -31,13 +27,11 @@ a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px
 #chartLegend{display:flex;gap:12px;flex-wrap:wrap}
 .kind{display:inline-block;font-weight:650;vertical-align:middle;font-size:12px;padding:2px 6px;border-radius:7px;margin-right:7px;background:#f5e8ee;color:#843951}
 .kind-med{background:#ede6f5;color:#63428b}
-.voice-origin{font-size:12px}
 #dailyTable .record-edit{width:100%;color:#452d37}
 #dailyTable th{font-size:14px;color:#6f5661}
-#voiceNotes>summary{font-size:15px;margin:8px 0}
 @media print{#chartReadout{display:none}}
 #deleteEntry{margin-top:8px}
-@media print{.print-date{display:block}#voiceNotes{display:none}}
+@media print{.print-date{display:block}}
 #chart{padding-top:5px;border-radius:12px;background:#fffcfd}
 section,form,article{background:white;border:1px solid #f1dbe0;border-radius:20px;padding:18px;margin:14px 0}
 button,input,select,textarea{font:inherit;color:inherit;min-width:0;border:1px solid #dbc8ce;background:white;border-radius:12px;min-height:48px;padding:9px;width:100%}
@@ -65,6 +59,17 @@ body.home #actions #bp,body.home #actions #med{background:#a63c60;color:white}
 body.home #actions #pick{font-size:17px}
 body.home #report .row h2{font-size:18px}
 #patterns{margin:14px 0 0;padding:12px;background:#fcf6f8;border:1px solid #efdce4;border-radius:14px}
+#attention{padding:10px 12px;border:1px solid #efc9ce;background:#fff0f0;border-radius:12px;margin:12px 0;color:#752639}
+#attention h3{font-size:17px;margin:0 0 5px}
+#attention p{font-size:14px;margin:4px 0}
+#attention a{font-size:12px}
+.daily-peaks{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;margin:6px 0}
+.daily-peaks span{display:grid;justify-items:center;border-radius:6px;background:#f5e9ef;padding:4px 0;line-height:1.3}
+.daily-peaks small{font-size:11px;white-space:nowrap}
+.daily-peaks strong{font-size:15px;font-variant-numeric:tabular-nums;color:#6d3650}
+.daily-peaks .week-max{background:#f1dce7}
+.daily-peaks-title{font-size:14px;font-weight:700;margin:10px 0 4px}
+.peak-label{color:#972f55;font-size:12px;white-space:nowrap}
 #patterns h3{font-size:17px;margin:0}
 .week-header{align-items:baseline;gap:4px}
 .week-header small,.week-method{font-size:12px}
@@ -98,11 +103,11 @@ body.home #chart:has(svg){min-height:95px}
 <div id="actions" hidden>
 <div class="entry-points">
  <button id="bp">记血压</button><button id="med">记用药</button>
- <button id="pick">拍照记录</button><button id="voiceRecord" aria-pressed="false">录一条语音</button>
+ <button id="pick">拍照记录</button><button id="voiceRecord" aria-pressed="false">语音填写</button>
 </div>
 <input hidden type="file" accept="image/*" id="file">
 <p id="voiceProvider" class="fine" hidden>语音由阿里云转写</p>
-<button id="retryVoiceUpload" hidden>重发刚才的语音</button>
+<button id="retryVoiceUpload" hidden>重试</button>
 </div>
 <section hidden id="review">
 <h2 id="photoTitle">核对照片</h2>
@@ -133,7 +138,8 @@ body.home #chart:has(svg){min-height:95px}
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div id="patterns"><div class="row week-header"><h3>七天血压</h3><small id="weekRange"></small></div><div id="patternRows"></div></div>
+<section id="attention" hidden aria-label="优先留意"></section>
+<div id="patterns"><div class="row week-header"><h3>七天血压</h3><small id="weekRange"></small></div><div id="patternRows"></div><div id="weeklyPeaks"></div></div>
 <div class="row day-heading"><h2 id="reportTitle">当天记录</h2>
  <input class="screen" type="date" id="reportDate" aria-label="记录日期">
 </div>
@@ -144,7 +150,6 @@ body.home #chart:has(svg){min-height:95px}
 <p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b><b class="low">■ 低压</b><b class="med">◆ 用药</b><span>mmHg</span></p>
 <h3 id="tableTitle">记录明细</h3>
 <table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">血压 / 用药</th></tr></thead><tbody id="list"></tbody></table>
-<details id="voiceNotes" hidden><summary id="voiceSummary">语音条</summary><div id="voiceRows"></div></details>
 <details class="report-options screen"><summary>导出</summary>
 <div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
@@ -204,7 +209,7 @@ async function reload(){
  $('report').querySelector('#csv').disabled=true;
  const rev=++version,end=$('reportDate').value||beijing().slice(0,10);
  const start=Date.parse(end+'T00:00:00+08:00'),until=start+86400000;
- let photos,items,notes=[];
+ let photos,items;
  const weekStart=until-7*86400000;
  if(local){
   const all=await cache('getAll');
@@ -214,13 +219,15 @@ async function reload(){
  }else{
   const data=await api('GET',null,'?days=7&end='+end);
   if(rev!==version)return;
-  vision=data.vision;photos=data.photos;notes=data.voices||[];items=data.records.map(normalize);
+  vision=data.vision;photos=data.photos;items=data.records.map(normalize);
  }
  items.sort((a,b)=>instant(a)-instant(b));
- const weekly=items.filter(x=>x.type==='bp'&&!x.legacy);
+ const allWeeklyReadings=items.filter(x=>x.type==='bp');
+ const weekly=allWeeklyReadings.filter(x=>!x.legacy);
  rows=items.filter(x=>x.date===end);
+ renderAttention(allWeeklyReadings);
  renderWeeklyPatterns(weekly,end);
- renderVoiceNotes(notes.filter(note=>note.stamp.slice(0,10)===end));
+ renderWeeklyPeaks(allWeeklyReadings,end);
  $('queue').replaceChildren();
  if(!photos.length)$('queue').textContent='暂时没有待核对的照片';
  for(const p of photos){
@@ -352,6 +359,59 @@ function entryValues(x){
 function describe(x){
  return x.type==='bp'?((x.sys||'？')+' / '+(x.dia||'？')+(x.pulse?'　脉搏 '+x.pulse:'')):[x.state||'待确认',x.drug||'药名未填',x.dose].filter(Boolean).join(' ');
 }
+function maxReading(readings){
+ return readings.reduce((best,row)=>!best||Number(row.sys)>Number(best.sys)?row:best,null);
+}
+function readingLabel(row){
+ return row.date.slice(5)+' '+row.time+(row.legacy?'（记录时间）':'')+'，'+row.sys+' / '+row.dia+' mmHg';
+}
+function renderAttention(readings){
+ const box=$('attention');
+ box.replaceChildren();
+ const veryHigh=readings.filter(row=>Number(row.sys)>180||Number(row.dia)>120);
+ const lows=readings.filter(row=>Number(row.sys)<90||Number(row.dia)<60);
+ const lowDays=new Set(lows.map(row=>row.date)).size;
+ box.hidden=!veryHigh.length&&lowDays<2;
+ if(box.hidden)return;
+ const highSource='https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/when-to-call-911-for-high-blood-pressure';
+ const lowSource='https://www.heart.org/en/health-topics/high-blood-pressure/the-facts-about-high-blood-pressure/low-blood-pressure-when-blood-pressure-is-too-low';
+ box.append(el('h3','先留意这些读数'));
+ if(veryHigh.length){
+  const last=veryHigh.at(-1);
+  const days=new Set(veryHigh.map(row=>row.date)).size;
+  box.append(el('p','有 '+days+' 天出现高压超过 180 或低压超过 120。最近一条是 '+readingLabel(last)+'。'));
+  const recent=readings.at(-1)===last&&Date.now()-instant(last)<60*60000&&!last.legacy;
+  if(recent){
+   box.append(el('p','如果这是刚测的，有胸痛、气短、突发无力或说话困难等症状，立即拨打当地急救电话。若没有这些症状，间隔至少 1 分钟复测，仍这么高就尽快联系医生。'));
+  }else box.append(el('p','回看当时有无不适、是否复测，把这些读数带给医生。'));
+  const link=el('a','美国心脏协会指引');link.href=highSource;link.target='_blank';link.rel='noopener noreferrer';
+  box.append(link);
+ }
+ if(lowDays>=2){
+  const last=lows.at(-1);
+  box.append(el('p',(veryHigh.length?'也有 ':'有 ')+lowDays+' 天出现高压低于 90 或低压低于 60。最近一条是 '+readingLabel(last)+'。可对照当时是否头晕、乏力或快要晕倒。'));
+  const link=el('a','美国心脏协会低血压说明');link.href=lowSource;link.target='_blank';link.rel='noopener noreferrer';
+  box.append(link);
+ }
+}
+function renderWeeklyPeaks(readings,end){
+ const target=$('weeklyPeaks');
+ target.replaceChildren();
+ if(!readings.length)return;
+ const peak=maxReading(readings);
+ const strip=el('div','','daily-peaks');
+ const endMs=Date.parse(end);
+ for(let ago=6;ago>=0;ago--){
+  const date=new Date(endMs-ago*86400000).toISOString().slice(0,10);
+  const daily=maxReading(readings.filter(row=>row.date===date));
+  const cell=el('span','',daily&&Number(daily.sys)===Number(peak.sys)?'week-max':'');
+  cell.title=daily?readingLabel(daily):date+' 无记录';
+  cell.append(el('small',date.slice(5)),el('strong',daily?String(daily.sys):'—'));
+  strip.append(cell);
+ }
+ target.append(el('div','每天最高高压','daily-peaks-title'),strip);
+}
+
 function mean(numbers){
  return numbers.reduce((sum,value)=>sum+value,0)/numbers.length;
 }
@@ -436,48 +496,23 @@ async function sendVoice(){
  msg('正在整理语音…');
  try{
   const result=await api('POST',upload);
+  if(result.state==='processing'||result.state==='error'){
+   $('retryVoiceUpload').hidden=false;
+   msg(result.state==='processing'?'正在整理，稍等再试。':'这次没转写成功，可以重试。');
+   return;
+  }
   pendingVoiceUpload=null;
-  $('reportDate').value=beijing().slice(0,10);
-  await reload();
-  msg(result.state==='saved'?'语音已整理，记录和图已更新。':
-   result.state==='processing'?'语音已保存，后台正在整理。':'语音已保存，家人可以听完补填。');
+  if(result.entries){
+   $('reportDate').value=result.date||beijing().slice(0,10);
+   await reload();
+   msg(result.state==='partial'?'已填入听清的记录。':'已填入当天记录。');
+  }else msg('没有添加记录。');
  }catch{
   $('retryVoiceUpload').hidden=!pendingVoiceUpload;
-  msg(pendingVoiceUpload?'上传中断，刚才的录音还在。':'语音已保存，稍后刷新可以查看。');
+  msg(pendingVoiceUpload?'连接中断，可以重试。':'记录已处理，刷新后可以查看。');
  }finally{$('voiceRecord').disabled=false;}
 }
 $('retryVoiceUpload').onclick=sendVoice;
-
-function renderVoiceNotes(notes){
- const container=$('voiceRows');
- container.replaceChildren();
- $('voiceNotes').hidden=!notes.length;
- $('voiceSummary').textContent='语音条（'+notes.length+'）';
- for(const note of notes){
-  const line=el('div','','voice-row');
-  const state=note.state==='saved'?'已整理':note.state==='processing'?'整理中':'待补填';
-  line.append(el('small',note.stamp.slice(11)+' · '+state));
-  const player=el('audio','');
-  player.controls=true;
-  player.preload='none';
-  player.src='/api/mama/care?voice='+encodeURIComponent(note.id);
-  line.append(player);
-  if(note.transcript){
-   const details=el('details','');
-   details.append(el('summary','查看转写'),el('p',note.transcript));
-   line.append(details);
-  }
-  if(!['saved','review'].includes(note.state)){
-   const retry=el('button','再试一次转写');
-   retry.onclick=()=>run(async()=>{
-    const result=await api('POST',{id:note.id,transcribeVoice:true});
-    await reload();msg(result.state==='saved'?'记录已更新。':result.state==='processing'?'正在整理，稍后刷新查看。':'语音还在，可以听完补填。');
-   });
-   line.append(retry);
-  }
-  container.append(line);
- }
-}
 
 function drawChart(start,end,bloodPressure,medications){
  const chart=$('chart'),readout=$('chartReadout');
@@ -527,11 +562,12 @@ function drawChart(start,end,bloodPressure,medications){
  parts.push(`<path id="chartCursor" stroke="#797079" stroke-dasharray="4 3" d="M0 ${top}V${medications.length?medY:bottom}" visibility="hidden"/></svg>`);
  chart.innerHTML=parts.join('');
  const svg=chart.querySelector('svg'),cursor=chart.querySelector('#chartCursor');
- let selected=events.indexOf(bloodPressure.at(-1)||events.at(-1));
+ const peak=maxReading(bloodPressure);
+ let selected=events.indexOf(peak||events.at(-1));
  function show(index,initial=false){
   selected=index;
   const row=events[index];
-  readout.replaceChildren(el('small',initial?'最近 '+row.time:row.time));
+  readout.replaceChildren(el('small',initial?(peak?'当天最高 '+row.time:'用药 '+row.time):row.time));
   const value=row.type==='bp'?row.sys+' / '+row.dia:describe(row);
   readout.append(el('strong',value,row.type==='bp'?'bp':'med'));
   if(row.type==='bp')readout.append(el('small','mmHg'));
@@ -568,6 +604,7 @@ function draw(start,end){
   const row=el('tr',''),cell=el('td','—');
   cell.colSpan=2;row.append(cell);list.append(row);
  }
+ const peak=maxReading(readings);
  for(const x of rows){
   const row=el('tr',''),cell=el('td','');
   const bp=x.type==='bp',label=bp?'血压':x.state==='未服'?'未服':'用药';
@@ -576,7 +613,7 @@ function draw(start,end){
   if(!x.legacy&&!x.sample)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
   value.append(el('span',label,bp?'kind':'kind kind-med'),document.createTextNode(text));
   cell.append(value);
-  if(x.voice)cell.append(el('small',' · 语音','voice-origin'));
+  if(x===peak)cell.append(el('small',' 当天最高','peak-label'));
   if(x.legacy&&x.note)cell.append(el('div',x.note,'hint'));
   row.append(el('td',x.time+(x.legacy?'*':'')),cell);
   list.append(row);
@@ -604,10 +641,10 @@ run(async()=>{
  });
  await reload();
  if(!local){
-  const {setUpCareRecorder}=await import('./care-recorder.js?v=1');
+  const {setUpCareRecorder}=await import('./care-recorder.js?v=2');
   setUpCareRecorder($('voiceRecord'),{
    onAudio:uploadVoice,onStatus:msg,onError:msg,
-   canRecord:()=>{if(pendingVoiceUpload){msg('先重发刚才的语音。');return false;}return true;}
+   canRecord:()=>{if(pendingVoiceUpload){msg('刚才的话还没转写，可以重试。');return false;}return true;}
   });
  }
  tellHome('mama:careReady');

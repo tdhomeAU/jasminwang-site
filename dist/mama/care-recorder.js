@@ -33,7 +33,7 @@ async function wavFromRecording(blob){
 
 export function setUpCareRecorder(button,{onAudio,onStatus,onError,canRecord}){
  let current=null,starting=false;
- const defaultLabel="录一条语音";
+ const defaultLabel="语音填写";
  async function toggle(){
   if(current?.recorder.state==="recording"){current.recorder.stop();return;}
   if(starting||current||!canRecord())return;
@@ -69,7 +69,7 @@ export function setUpCareRecorder(button,{onAudio,onStatus,onError,canRecord}){
    };
    recorder.start();
    session.timer=setTimeout(()=>{if(recorder.state==="recording")recorder.stop();},24000);
-   button.textContent="结束并保存";
+   button.textContent="说完了";
    button.setAttribute("aria-pressed","true");
    onStatus("正在录音");
   }catch(error){
