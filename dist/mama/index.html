@@ -73,6 +73,32 @@
    <p id="publicRecordsHint" class="muted" hidden>血压和用药记录会同步到这个首页。</p>
    <iframe id="homeCareTrends" title="血压与用药记录" allow="microphone" hidden></iframe>
   </section>
+  <section id="morning" class="panel morning" aria-labelledby="morningTitle">
+   <div class="morning-cover" aria-hidden="true">
+    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
+    <div class="morning-water"></div>
+   </div>
+   <div class="morning-details">
+    <div class="morning-heading">
+     <h2 id="morningTitle">海边的早晨</h2>
+     <span id="morningLength">5 分钟</span>
+    </div>
+    <p class="fine">冥想打卡　<span id="dailyMeditation">0 / 2 次</span></p>
+    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
+    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
+    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+    <button id="morningAlternative" class="secondary wide" type="button" hidden>听普通版</button>
+    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
+    <p id="morningStatus" class="fine" role="status"></p>
+    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
+    <div id="morningCelebration" class="morning-celebration" hidden>
+     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
+     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
+    </div>
+    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
+   </div>
+  </section>
   <div id="chatPanel" aria-label="语音聊天" hidden>
    <section id="careVoiceGuide" class="panel" hidden>
     <h2>语音记血压和用药</h2>
@@ -137,37 +163,11 @@
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
    <h2 id="dailyTitle">今天的清单</h2>
    <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
-    <button id="meditationTask" class="task" type="button" role="tab" aria-controls="morning" aria-selected="true"><span class="task-title">冥想</span><span id="dailyMeditation">0 / 2 次</span></button>
-    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="false" tabindex="-1"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
+    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="true"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
     <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
    </div>
   </section>
-  <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
-   <div class="morning-cover" aria-hidden="true">
-    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
-    <div class="morning-water"></div>
-   </div>
-   <div class="morning-details">
-    <div class="morning-heading">
-     <h2 id="morningTitle">海边的早晨</h2>
-     <span id="morningLength">5 分钟</span>
-    </div>
-    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
-    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
-    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
-    <button id="morningAlternative" class="secondary wide" type="button" hidden>听普通版</button>
-    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
-    <p id="morningStatus" class="fine" role="status"></p>
-    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
-    <div id="morningCelebration" class="morning-celebration" hidden>
-     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
-     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
-    </div>
-    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
-    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
-   </div>
-  </section>
-  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask" hidden>
+  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask">
    <h2>今天喝了多少水？</h2>
    <p class="tally"><strong id="waterTotal">还没记录</strong><span>家庭参考目标 · 2 升</span></p>
    <progress id="waterProgress" max="2000" value="0" aria-label="已记录水量与家庭参考目标"></progress>
@@ -220,6 +220,6 @@
   </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-shared-home-records"></script>
+ <script type="module" src="./app.js?v=20261220-restored-home-layout"></script>
 </body>
 </html>

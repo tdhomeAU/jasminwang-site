@@ -93,36 +93,39 @@ function removeFamilyFragment(options){
  const remaining=options.toString();
  history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
 }
-function showPublicRecords(){
- role=null;
+function revealHomeLayout(){
  $("familyGate").hidden=true;
  $("familyApp").hidden=false;
- $("familyHero").hidden=true;
- $("otherRoutines").hidden=true;
- $("careHomeTitle").textContent="小棉袄 · 血压与用药";
+ $("familyHero").hidden=false;
+ $("otherRoutines").hidden=false;
+ const portrait=$("familyApp").querySelector("img[data-src]");
+ if(!portrait.hasAttribute("src"))portrait.src=portrait.dataset.src;
+ for(const icon of document.querySelectorAll("link[data-family-icon]"))icon.href=icon.dataset.familyIcon;
+}
+
+function showPublicRecords(){
+ role=null;
+ revealHomeLayout();
+ $("chatToggle").hidden=true;
+ $("careHomeTitle").textContent="血压与用药";
  const hint=$("publicRecordsHint");
  hint.hidden=false;
  hint.textContent="血压和用药记录会同步到这个首页。";
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=shared&v=shared-home-records";
+ trends.src="./care.html?home=1&mode=shared&v=restored-home-layout";
  trends.hidden=false;
 }
 
 function showPrivate(){
  role="member";
- $("familyGate").hidden=true;
- $("familyApp").hidden=false;
- $("familyHero").hidden=false;
- $("otherRoutines").hidden=false;
+ revealHomeLayout();
+ $("chatToggle").hidden=false;
  $("careHomeTitle").textContent="血压与用药";
  $("publicRecordsHint").hidden=true;
- const portrait=$("familyApp").querySelector("img[data-src]");
- portrait.src=portrait.dataset.src;
- for(const icon of document.querySelectorAll("link[data-family-icon]"))icon.href=icon.dataset.familyIcon;
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=shared-home-records";
+ trends.src="./care.html?home=1&layout=inline&v=restored-home-layout";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);
