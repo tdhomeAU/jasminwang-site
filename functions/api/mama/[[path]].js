@@ -1,5 +1,6 @@
 // Private family prototype. No medical data may be processed until deployment,
 // consent, and storage-location/privacy review are complete.
+import { transcribeCareVoice } from "../../../src/mama-voice-note.js";
 const JSON_HEADERS = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{...JSON_HEADERS,...headers}});
 const enc=new TextEncoder();
@@ -413,7 +414,17 @@ async function care({request,env},method,role){
  await db.prepare("CREATE TABLE IF NOT EXISTS mama_photos (id TEXT PRIMARY KEY, stamp TEXT NOT NULL, image TEXT NOT NULL, drafts TEXT)").run();
  const vision=!!(env.MAMA_QWEN_API_KEY&&/^[a-zA-Z0-9_-]{6,100}$/.test(env.MAMA_QWEN_WORKSPACE_ID||""));
  const today=new Date(Date.now()+28800000).toISOString().slice(0,16);
+ await db.prepare(`CREATE TABLE IF NOT EXISTS mama_voice_notes (
+  id TEXT PRIMARY KEY, stamp TEXT NOT NULL, wav TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'new', transcript TEXT, entries INTEGER NOT NULL DEFAULT 0, attempted INTEGER NOT NULL DEFAULT 0
+ )`).run();
  if(method==="GET"){
+  if(url.searchParams.has("voice")){
+   const row=await db.prepare("SELECT wav FROM mama_voice_notes WHERE id=?").bind(url.searchParams.get("voice")).first();
+   if(!row)return json({error:"语音已移除"},404);
+   const bytes=Uint8Array.from(atob(row.wav),c=>c.charCodeAt(0));
+   return new Response(bytes,{headers:{"Content-Type":"audio/wav","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
   if(url.searchParams.has("id")){
    const row=await db.prepare("SELECT image,drafts FROM mama_photos WHERE id=?").bind(url.searchParams.get("id")).first();
    if(!row)return json({error:"照片已移除"},404);
@@ -425,13 +436,26 @@ async function care({request,env},method,role){
   const until=Date.parse(end+"T00:00:00+08:00")+86400000;
   const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed') AND created_at>=? AND created_at<? ORDER BY created_at").bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
   const photos=await db.prepare("SELECT id,stamp FROM mama_photos ORDER BY stamp DESC").all();
-  return json({vision,photos:photos.results,records:rows.results.map(r=>({...r,content:JSON.parse(r.content)}))});
+  const voices=await db.prepare("SELECT id,stamp,state,transcript,entries FROM mama_voice_notes WHERE stamp BETWEEN ? AND ? ORDER BY stamp DESC")
+   .bind(new Date(until-days*86400000+28800000).toISOString().slice(0,16),end+"T23:59").all();
+  return json({vision,photos:photos.results,voices:voices.results,records:rows.results.map(r=>({...r,content:JSON.parse(r.content)}))});
  }
  const b=await getBody(request,1300000).catch(()=>null);
  if(!b||!/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/.test(b.id))return bad();
  if(method==="DELETE"){
-  await db.prepare(b.photo?"DELETE FROM mama_photos WHERE id=?":"DELETE FROM mama_health_records WHERE id=? AND json_extract(content,'$.care')=1").bind(b.id).run();
+  await db.prepare(b.voice?"DELETE FROM mama_voice_notes WHERE id=?":b.photo?"DELETE FROM mama_photos WHERE id=?":"DELETE FROM mama_health_records WHERE id=? AND json_extract(content,'$.care')=1").bind(b.id).run();
   return json({ok:true});
+ }
+ if(b.wav||b.transcribeVoice===true){
+  if(!vision)return json({error:"语音转写暂不可用"},503);
+  if(b.wav){
+   if(typeof b.wav!=="string"||b.wav.length>1100000||!/^UklGR[A-Za-z0-9+/]+=*$/.test(b.wav))return bad();
+   let pcm;
+   try{pcm=atob(b.wav);}catch{return bad();}
+   if(pcm.length<3200||pcm.slice(8,16)!=="WAVEfmt "||pcm.slice(36,40)!=="data")return bad();
+   await db.prepare("INSERT OR IGNORE INTO mama_voice_notes(id,stamp,wav) VALUES(?,?,?)").bind(b.id,today,b.wav).run();
+  }
+  return transcribeCareVoice(db,env,b.id,today,saveCareEntry,json);
  }
  if(b.image){
   if(typeof b.image!=="string"||!b.image.startsWith("data:image/jpeg;base64,/9j/")||b.image.length>1200000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.image))return bad();
@@ -465,22 +489,34 @@ async function care({request,env},method,role){
    return json(await photoDrafts(db,b.id,drafts));
   }catch{return json({error:"识别未完成，照片已保留。可手填或稍后重试。"},502);}
  }
- const x=b.entry;
- if(b.confirmed!==true||!x||!["bp","med"].includes(x.type)||Object.keys(x).some(k=>!["type","date","time","context","symptom","note","photo","voice",...(x.type==="bp"?["sys","dia","pulse"]:["drug","state","dose"])].includes(k))||Object.values(x).some(v=>typeof v!=="string"||v.length>300))return bad();
+ if(b.confirmed!==true)return bad();
+ const result=await saveCareEntry(db,b.id,b.entry,b.replace===true);
+ return result?json(result):bad();
+}
+
+async function saveCareEntry(db,id,x,replace=false){
+ if(!x||!["bp","med"].includes(x.type)||Object.keys(x).some(k=>!["type","date","time","context","symptom","note","photo","voice",...(x.type==="bp"?["sys","dia","pulse"]:["drug","state","dose"])].includes(k))||Object.values(x).some(v=>typeof v!=="string"||v.length>300))return null;
  const stamp=careTimestamp(x);
- if(!stamp||Date.parse(stamp)>Date.now())return bad();
+ if(!stamp||Date.parse(stamp)>Date.now())return null;
  const bp=x.type==="bp",kind=bp?"vitals":x.state==="已服"?"medication_taken":"medication_missed";
- if(!bp&&(!x.drug?.trim()||!x.dose?.trim()||x.state!=="已服"))return bad();
- if(bp&&!(+x.sys>+x.dia))return bad();
+ if(!bp&&(!x.drug?.trim()||!x.dose?.trim()||x.state!=="已服"))return null;
+ if(bp&&!(+x.sys>+x.dia))return null;
  const text=[bp?("血压 "+x.sys+"/"+x.dia):[x.state,x.drug,x.dose].join(" "),x.context,x.symptom,x.note].filter(Boolean).join(" · ");
  const payload=validateRecord({kind,text,confirmed:true,systolic:x.sys,diastolic:x.dia,pulse:x.pulse});
- if(!payload)return bad();
+ if(!payload)return null;
  const key=careKey(x);
- Object.assign(payload,{care:true,careKey:key,entry:x,source:x.photo?"photo_checked":x.voice?"voice_checked":"manual"});
+ Object.assign(payload,{care:true,careKey:key,entry:x,source:x.photo?"photo_checked":x.voice?"voice":"manual"});
  // One write statement prevents duplicate inserts from simultaneous confirmations.
+ if(replace){
+  const updated=await db.prepare(`UPDATE mama_health_records SET kind=?,content=?,created_at=?
+   WHERE id=? AND json_extract(content,'$.care')=1 AND NOT EXISTS (
+    SELECT 1 FROM mama_health_records WHERE id<>? AND created_at=? AND kind=? AND json_extract(content,'$.careKey')=?
+   )`).bind(kind,JSON.stringify(payload),stamp,id,id,stamp,kind,key).run();
+  return {ok:true,duplicate:!updated.meta.changes};
+ }
  const saved=await db.prepare(`INSERT OR IGNORE INTO mama_health_records(id,kind,content,created_at)
   SELECT ?,?,?,? WHERE NOT EXISTS (
    SELECT 1 FROM mama_health_records WHERE created_at=? AND kind=? AND json_extract(content,'$.careKey')=?
-  )`).bind(b.id,kind,JSON.stringify(payload),stamp,stamp,kind,key).run();
- return json({ok:true,duplicate:!saved.meta.changes});
+  )`).bind(id,kind,JSON.stringify(payload),stamp,stamp,kind,key).run();
+ return {ok:true,duplicate:!saved.meta.changes};
 }

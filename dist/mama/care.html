@@ -9,7 +9,22 @@ main{max-width:850px;margin:auto;padding:20px 14px 80px}
 a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px;letter-spacing:-.5px;margin-top:9px}h2{font-size:21px}
 #actions{background:#fff;border:1px solid #f1dbe0;border-radius:20px;padding:16px;margin:18px 0}
 #actions .entry-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-#voiceLink{display:grid;place-items:center;text-decoration:none;border-radius:12px;background:#fae8ee;font-weight:650;text-align:center}
+#voiceRecord[aria-pressed="true"]{background:#a13359;color:white}
+#voiceProvider{margin:6px 0 0;font-size:12px;color:#715c65}
+#dailyTable{width:100%;border-collapse:collapse;margin:6px 0 14px;text-align:left;font-size:15px}
+#dailyTable th,#dailyTable td{padding:6px 5px;border-bottom:1px solid #f1dbe0}
+#dailyTable th:first-child,#dailyTable td:first-child{width:21%;white-space:nowrap}
+#dailyTable .record-edit{width:auto;min-height:38px;padding:5px 0;text-align:left;background:transparent}
+#dailyTable .record-edit:hover{text-decoration:underline}
+#reportDate{width:auto;margin:0;font-size:15px;min-height:42px}
+.print-date{display:none}
+#voiceNotes h3{font-size:16px;margin:7px 0}
+.voice-row{font-size:14px;border-bottom:1px solid #eee1e6;padding:8px 0}
+.voice-row audio{display:block;width:100%;height:36px;margin:4px 0}
+.voice-row summary{margin-top:4px}
+#chartTitle{font-size:17px;margin-top:16px}
+#deleteEntry{margin-top:8px}
+@media print{.print-date{display:block}#voiceNotes{display:none}}
 #chart{padding-top:5px;border-radius:12px;background:#fffcfd}
 section,form,article{background:white;border:1px solid #f1dbe0;border-radius:20px;padding:18px;margin:14px 0}
 button,input,select,textarea{font:inherit;color:inherit;min-width:0;border:1px solid #dbc8ce;background:white;border-radius:12px;min-height:48px;padding:9px;width:100%}
@@ -31,20 +46,13 @@ body.home main>header,body.home main>h1,body.home #mode{display:none}
 body.home #actions,body.home #report{margin:0;padding:0;border:0;background:transparent}
 body.home #report{margin-top:18px}
 body.home #actions .entry-points{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
-body.home #actions .entry-points button,body.home #voiceLink{padding:9px 4px}
+body.home #actions .entry-points button{padding:9px 4px}
 body.home #actions #bp,body.home #actions #med{background:#a63c60;color:white}
 body.home #actions #pick{font-size:17px}
 body.home #report .row h2{font-size:18px}
-#reportRange{width:auto;min-width:92px;min-height:40px;margin:0;font-size:15px}
-#latest{padding:10px 0 4px}
-#latest h2,#patterns h3{font-size:16px;margin:0 0 5px}
-.latest-row{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:6px 0;border-bottom:1px solid #f1dbe0}
-.latest-row span{overflow-wrap:anywhere}
 #patterns{margin:16px 0;padding:10px 12px;background:#faf1f4;border-radius:12px}
 #patterns p{font-size:14px;margin:4px 0}
-body.home #latest h2{font-size:16px}
-@media print{#latest{display:none}}
-body.home #report .report-options{margin:8px 0}
+body.home body.home #report .report-options{margin:8px 0}
 body.home #list{max-height:750px;overflow:auto}
 body.home #inbox{margin:12px 0 0}
 body.home #scrollTip{display:none}
@@ -54,7 +62,7 @@ body.home #scrollTip{display:none}
 body.home svg{min-width:0}
 body.home .home-legend{font-size:12px;margin:3px 0}
 body.home #chart:has(svg){min-height:95px}
-@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button{display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
+@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button:not(.record-edit){display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -64,9 +72,11 @@ body.home #chart:has(svg){min-height:95px}
 <div id="actions" hidden>
 <div class="entry-points">
  <button id="bp">记血压</button><button id="med">记用药</button>
- <button id="pick">拍照记录</button><a id="voiceLink" href="./?careVoice=1">语音记录</a>
+ <button id="pick">拍照记录</button><button id="voiceRecord" aria-pressed="false">录一条语音</button>
 </div>
 <input hidden type="file" accept="image/*" id="file">
+<p id="voiceProvider" class="fine" hidden>语音由阿里云转写</p>
+<button id="retryVoiceUpload" hidden>重发刚才的语音</button>
 </div>
 <section hidden id="review">
 <h2 id="photoTitle">核对照片</h2>
@@ -91,23 +101,23 @@ body.home #chart:has(svg){min-height:95px}
 <label>药名<input name="drug" maxlength="100" required list="drugs"></label><datalist id="drugs"></datalist>
 <label>剂量<input name="dose" maxlength="70" required placeholder="写明单位"></label>
 </div>
-<div class="grid"><button class="primary" id="save">确认保存</button><button type="button" id="cancel">取消</button></div>
+<div class="grid"><button class="primary" id="save">保存</button><button type="button" id="cancel">取消</button></div>
+<button type="button" id="deleteEntry" hidden>删除这条记录</button>
 </form>
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div id="latest"><h2>最新记录</h2><div id="latestRows"></div></div>
-<div class="row"><h2 id="reportTitle">血压趋势</h2>
- <select class="screen" id="reportRange" aria-label="查看范围"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select>
+<div id="patterns"><h3>过去 7 天的规律</h3><div id="patternRows"></div></div>
+<div class="row"><h2 id="reportTitle">每日记录</h2>
+ <input class="screen" type="date" id="reportDate" aria-label="记录日期">
 </div>
+<h3 class="print-date" id="range"></h3>
+<table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">记录</th></tr></thead><tbody id="list"></tbody></table>
+<div id="voiceNotes" hidden><h3>语音条</h3><div id="voiceRows"></div></div>
+<h2 id="chartTitle">当天血压图</h2>
 
-<p id="range" class="hint"></p>
-<div class="screen hint" id="scrollTip" hidden>左右滑动查看完整图表，选择「当日」可放大当天变化。</div><div id="chart"></div>
+<div class="screen hint" id="scrollTip" hidden>左右滑动看全天。</div><div id="chart"></div>
 <p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 服药</b>　mmHg</p>
-<div id="patterns"><h3>记录规律</h3><div id="patternRows"></div></div>
-<details id="recordDetails" class="record-details"><summary>查看每条记录</summary>
-<p class="hint">家庭自报，仅供就诊参考。标有“记录时间”的旧条目可能与实际时间不同。待核对照片未计入。</p>
-<div id="list"></div></details>
 <details class="report-options screen"><summary>导出</summary>
 <div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
@@ -133,13 +143,13 @@ if(home){
   }
  });
 }
-let archiveEnd='';
+
 const local=location.protocol==='file:',demo=local&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
 const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
 const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
-let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,attached='',busy=false,version=0;
+let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
  const res=await fetch('/api/mama/care'+query,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body),cache:'no-store'});
  const data=await res.json().catch(()=>null);
@@ -165,20 +175,25 @@ function normalize(r){
 }
 async function reload(){
  $('report').querySelector('#csv').disabled=true;
- const rev=++version,end=archiveEnd||beijing().slice(0,10),days=+$('reportRange').value;
- const until=Date.parse(end+'T00:00:00+08:00')+86400000,start=until-days*86400000;
- let photos,items;
+ const rev=++version,end=$('reportDate').value||beijing().slice(0,10);
+ const start=Date.parse(end+'T00:00:00+08:00'),until=start+86400000;
+ let photos,items,notes=[];
+ const weekStart=until-7*86400000;
  if(local){
   const all=await cache('getAll');
   if(demo)all.push(...demoRecords());
   photos=all.filter(x=>x.image).sort((a,b)=>b.stamp.localeCompare(a.stamp));
-  items=all.filter(x=>x.type&&instant(x)>=start&&instant(x)<until);
+  items=all.filter(x=>x.type&&instant(x)>=weekStart&&instant(x)<until);
  }else{
-  const data=await api('GET',null,'?days='+days+'&end='+end);
+  const data=await api('GET',null,'?days=7&end='+end);
   if(rev!==version)return;
-  vision=data.vision;photos=data.photos;items=data.records.map(normalize);
+  vision=data.vision;photos=data.photos;notes=data.voices||[];items=data.records.map(normalize);
  }
- rows=items.sort((a,b)=>instant(a)-instant(b));
+ items.sort((a,b)=>instant(a)-instant(b));
+ const weekly=items.filter(x=>x.type==='bp'&&!x.legacy);
+ rows=items.filter(x=>x.date===end);
+ renderWeeklyPatterns(weekly,end);
+ renderVoiceNotes(notes.filter(note=>note.stamp.slice(0,10)===end));
  $('queue').replaceChildren();
  if(!photos.length)$('queue').textContent='暂时没有待核对的照片';
  for(const p of photos){
@@ -188,12 +203,14 @@ async function reload(){
   $('queue').append(b);
  }
  $('actions').hidden=$('report').hidden=false;
+ $('voiceProvider').hidden=local||!vision;
  $('inbox').hidden=home&&photos.length===0;
  draw(start,until);
  $('csv').disabled=false;
 }
-function edit(type,x={},source='',id=uid()){
- form.reset();kind=type;attached=source;entryID=id;
+function edit(type,x={},source='',id=uid(),replace=false){
+ form.reset();kind=type;attached=source;entryID=id;replaceEntry=replace;
+ $('deleteEntry').hidden=!replace||Boolean(x.sample);
  voiceDraft=x.voice;
  const bp=type==='bp';
  $('heading').textContent=(source?'对照照片核实 · ':'')+(bp?'记血压':'记用药');
@@ -210,6 +227,12 @@ function edit(type,x={},source='',id=uid()){
 }
 bind('bp',()=>edit('bp'));bind('med',()=>edit('med'));
 bind('cancel',()=>form.hidden=true);
+bind('deleteEntry',async()=>{
+ if(!replaceEntry||!confirm('删除这条记录？'))return;
+ await remove(entryID);
+ form.hidden=true;
+ await reload();
+});
 form.onsubmit=e=>{
  e.preventDefault();
  run(async()=>{
@@ -222,14 +245,13 @@ form.onsubmit=e=>{
   let saved;
   if(local){
    const duplicate=(await cache('getAll')).some(y=>y.type===x.type&&instant(y)===instant(x)&&entryValues(y)===entryValues(x));
-   if(!duplicate)await cache('add',{id:entryID,...x});
+   if(replaceEntry)await cache('put',{id:entryID,...x});
+   else if(!duplicate)await cache('add',{id:entryID,...x});
    saved=!duplicate;
-  }else saved=!(await api('POST',{entry:x,id:entryID,confirmed:true})).duplicate;
+  }else saved=!(await api('POST',{entry:x,id:entryID,confirmed:true,replace:replaceEntry})).duplicate;
   if(photo&&attached)(photo.done??=[]).push(entryID);
   form.hidden=true;
-  const age=Math.floor((Date.parse(beijing().slice(0,10))-Date.parse(x.date))/86400000);
-  if(age>=90)archiveEnd=x.date;
-  else if(age>=Number($('reportRange').value))$('reportRange').value=String([7,30,90].find(days=>age<days));
+  $('reportDate').value=x.date;
   await reload();msg(saved?'已保存 · '+x.time+' '+describe(x):'这条记录已经存在，没有重复保存。');
   if(attached&&photo){buttons();$('tools').scrollIntoView()}else $('report').scrollIntoView();
  });
@@ -307,91 +329,115 @@ function mean(numbers){
  return numbers.reduce((sum,value)=>sum+value,0)/numbers.length;
 }
 
-function median(numbers){
- const sorted=[...numbers].sort((a,b)=>a-b);
- const middle=Math.floor(sorted.length/2);
- return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
-}
-
-function periodComparison(readings){
- const slots=['早晨','下午','夜间'];
- const days=new Map();
- for(const row of readings){
-  const hour=Number(row.time.slice(0,2));
-  const slot=hour>=5&&hour<12?0:hour>=12&&hour<18?1:2;
-  if(!days.has(row.date))days.set(row.date,[[],[],[]]);
-  days.get(row.date)[slot].push(Number(row.sys));
- }
- const daysWithSlots=[...days.values()];
- let best;
- for(let left=0;left<slots.length;left++){
-  for(let right=left+1;right<slots.length;right++){
-   const paired=daysWithSlots.filter(day=>day[left].length&&day[right].length);
-   if(paired.length<2)continue;
-   const difference=mean(paired.map(day=>mean(day[left])-mean(day[right])));
-   if(!best||paired.length>best.count||(paired.length===best.count&&Math.abs(difference)>Math.abs(best.difference))){
-    best={left,right,count:paired.length,difference};
-   }
-  }
- }
- if(!best)return '';
- const {left,right,count,difference}=best;
- const rounded=Math.round(Math.abs(difference));
- if(!rounded)return `${count} 天有可比记录，${slots[left]}和${slots[right]}的平均高压接近。`;
- return `在 ${count} 天的同日对照里，${slots[difference>0?left:right]}的平均高压比${slots[difference>0?right:left]}高约 ${rounded} mmHg。`;
-}
-
-function medicationComparison(readings,medications){
- const byDay=new Map();
- for(const row of readings){
-  if(!byDay.has(row.date))byDay.set(row.date,[]);
-  byDay.get(row.date).push(row);
- }
- const doses=[...new Map(medications.filter(x=>!x.legacy&&x.state==='已服').map(row=>[instant(row),row])).values()];
- const windowMs=2*60*60*1000;
- const pairs=[];
- doses.forEach((dose,index)=>{
-  const time=instant(dose);
-  if((index>0&&time-instant(doses[index-1])<windowMs*2)||
-     (index<doses.length-1&&instant(doses[index+1])-time<windowMs*2))return;
-  const sameDay=byDay.get(dose.date)||[];
-  const before=[...sameDay].reverse().find(row=>instant(row)<time&&time-instant(row)<=windowMs);
-  const after=sameDay.find(row=>instant(row)>time&&instant(row)-time<=windowMs);
-  if(before&&after)pairs.push({date:dose.date,sys:Number(after.sys)-Number(before.sys),dia:Number(after.dia)-Number(before.dia)});
- });
- if(pairs.length<3||new Set(pairs.map(p=>p.date)).size<2)return '';
- const format=n=>{const rounded=Math.round(n);return rounded>0?'+'+rounded:rounded===0?'0':String(rounded)};
- return `${pairs.length} 次服药前后各两小时内有测量，高压变化中位数 ${format(median(pairs.map(p=>p.sys)))}、低压 ${format(median(pairs.map(p=>p.dia)))} mmHg。仅为时间对照。`;
-}
-
-function renderPatterns(readings,medications){
+function renderWeeklyPatterns(readings,end){
  const target=$('patternRows');
  target.replaceChildren();
- $('patterns').hidden=readings.length===0;
- if(!readings.length)return;
- const sys=readings.map(row=>Number(row.sys)),dia=readings.map(row=>Number(row.dia));
- const range=numbers=>{const min=Math.min(...numbers),max=Math.max(...numbers);return min===max?String(min):min+'–'+max};
- const values=[`高压 ${range(sys)}，低压 ${range(dia)} mmHg（${readings.length} 次）。`];
- const timed=readings.filter(row=>!row.legacy);
- const period=periodComparison(timed),medication=medicationComparison(timed,medications);
- if(period)values.push(period);
- if(medication)values.push(medication);
- if(!period&&!medication)values.push('目前的记录还不足以比较时段或服药前后。');
- for(const value of values)target.append(el('p',value));
+ if(!readings.length){
+  target.append(el('p','过去 7 天还没有可用于比较时段的血压记录。'));
+  return;
+ }
+ const buckets=[
+  {label:'早上 05–12 点',days:new Map()},
+  {label:'下午 12–18 点',days:new Map()},
+  {label:'晚上和凌晨',days:new Map()},
+ ];
+ for(const row of readings){
+  const hour=Number(row.time.slice(0,2));
+  const group=buckets[hour>=5&&hour<12?0:hour>=12&&hour<18?1:2];
+  if(!group.days.has(row.date))group.days.set(row.date,[]);
+  group.days.get(row.date).push(row);
+ }
+ const averages=buckets.filter(group=>group.days.size).map(group=>{
+  const days=[...group.days.values()];
+  return {
+   label:group.label,days:days.length,count:days.reduce((sum,day)=>sum+day.length,0),
+   sys:mean(days.map(day=>mean(day.map(row=>Number(row.sys))))),
+   dia:mean(days.map(day=>mean(day.map(row=>Number(row.dia))))),
+  };
+ });
+ const comparable=averages.filter(group=>group.days>=2).sort((a,b)=>b.sys-a.sys);
+ if(comparable.length>=2){
+  const top=comparable[0],bottom=comparable.at(-1);
+  const difference=Math.round(top.sys-bottom.sys);
+  const equalTop=comparable.filter(group=>Math.round(group.sys)===Math.round(top.sys));
+  const lead=equalTop.length>1
+   ?`${equalTop.map(group=>group.label).join('和')}平均高压并列最高，约 ${Math.round(top.sys)}。`
+   :`${top.label}平均高压最高，约 ${Math.round(top.sys)}，比${bottom.label}高约 ${difference} mmHg。`;
+  target.append(el('p',lead+'复诊时可以先看这些时段的原始记录。'));
+ }else target.append(el('p','已有的时段平均值如下。可比较的时段天数还少，先继续按实际情况记录。'));
+ for(const group of averages){
+  target.append(el('p',`${group.label}　${Math.round(group.sys)} / ${Math.round(group.dia)} mmHg（${group.days} 天，${group.count} 次）`));
+ }
+ target.append(el('small',`截至 ${end.slice(5)} · 先算每天的时段平均，再按天平均`));
+}
+
+let pendingVoiceUpload=null;
+function audioBase64(blob){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+  reader.onerror=()=>reject(Error('语音文件读取失败。'));
+  reader.readAsDataURL(blob);
+ });
+}
+async function uploadVoice(blob){
+ pendingVoiceUpload={id:uid(),wav:await audioBase64(blob)};
+ return sendVoice();
+}
+async function sendVoice(){
+ const upload=pendingVoiceUpload;
+ if(!upload)return;
+ $('retryVoiceUpload').hidden=true;
+ $('voiceRecord').disabled=true;
+ msg('正在整理语音…');
+ try{
+  const result=await api('POST',upload);
+  pendingVoiceUpload=null;
+  $('reportDate').value=beijing().slice(0,10);
+  await reload();
+  msg(result.state==='saved'?'语音已整理，记录和图已更新。':
+   result.state==='processing'?'语音已保存，后台正在整理。':'语音已保存，家人可以听完补填。');
+ }catch{
+  $('retryVoiceUpload').hidden=!pendingVoiceUpload;
+  msg(pendingVoiceUpload?'上传中断，刚才的录音还在。':'语音已保存，稍后刷新可以查看。');
+ }finally{$('voiceRecord').disabled=false;}
+}
+$('retryVoiceUpload').onclick=sendVoice;
+
+function renderVoiceNotes(notes){
+ const container=$('voiceRows');
+ container.replaceChildren();
+ $('voiceNotes').hidden=!notes.length;
+ for(const note of notes){
+  const line=el('div','','voice-row');
+  const state=note.state==='saved'?'已整理':note.state==='processing'?'整理中':'待补填';
+  line.append(el('small',note.stamp.slice(11)+' · '+state));
+  const player=el('audio','');
+  player.controls=true;
+  player.preload='none';
+  player.src='/api/mama/care?voice='+encodeURIComponent(note.id);
+  line.append(player);
+  if(note.transcript){
+   const details=el('details','');
+   details.append(el('summary','查看转写'),el('p',note.transcript));
+   line.append(details);
+  }
+  if(!['saved','review'].includes(note.state)){
+   const retry=el('button','再试一次转写');
+   retry.onclick=()=>run(async()=>{
+    const result=await api('POST',{id:note.id,transcribeVoice:true});
+    await reload();msg(result.state==='saved'?'记录已更新。':result.state==='processing'?'正在整理，稍后刷新查看。':'语音还在，可以听完补填。');
+   });
+   line.append(retry);
+  }
+  container.append(line);
+ }
 }
 
 function draw(start,end){
- $('range').textContent=beijing(start).slice(0,10)+' 至 '+beijing(end-1).slice(0,10)+' · 北京时间';
+ $('range').textContent=beijing(start).slice(0,10);
  const bp=rows.filter(x=>x.type==='bp'),med=rows.filter(x=>x.type==='med');
- const latest=$('latestRows');
- latest.replaceChildren();
- for(const x of [...rows].reverse().slice(0,3)){
-  const summary=el('div','','latest-row');
-  summary.append(el('small',[x.date.slice(5),x.time].join(' ')),el('span',describe(x),x.type==='bp'?'bp':'med'));
-  latest.append(summary);
- }
- $('latest').hidden=rows.length===0;
- renderPatterns(bp,med);
+
 
  $('drugs').replaceChildren(...[...new Set(med.map(x=>x.drug).filter(Boolean))].map(v=>el('option',v)));
  const values=bp.flatMap(x=>[+x.sys,+x.dia]);
@@ -417,37 +463,33 @@ function draw(start,end){
  $('chartLegend').hidden=rows.length===0;
  $('scrollTip').hidden=$('chart').scrollWidth<=$('chart').clientWidth;
  $('list').replaceChildren();
- for(const x of [...rows].reverse()){
-  const d=el('div','','item'),top=el('div','','row');
-  top.append(el('small',x.date+' '+x.time+' · '+(x.legacy?'记录时间':x.photo?'照片已核实':x.voice?'语音已核实':'手动填写')));
-  if(!x.legacy){
-   const del=el('button','删除');del.onclick=()=>run(async()=>{if(confirm('删除 '+x.date+' '+x.time+' '+describe(x)+'？')){await remove(x.id);await reload();if(photo){photo.done=photo.done?.filter(id=>id!==x.id);buttons()}}});
-   if(!x.sample)top.append(del);
-  }
-  d.append(top,el('b',describe(x),x.type==='bp'?'bp':'med'),el('div',[x.context,x.symptom,x.note].filter(Boolean).join(' · ')));
-  $('list').append(d);
+ if(!rows.length){
+  const line=el('tr',''),cell=el('td','当天还没有记录');
+  cell.colSpan=2;line.append(cell);$('list').append(line);
+ }
+ for(const x of rows){
+  const line=el('tr',''),cell=el('td',''),text=describe(x);
+  const value=x.legacy||x.sample?el('span',text):el('button',text,'record-edit');
+  if(!x.legacy&&!x.sample)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
+  cell.append(value);
+  if(x.voice)cell.append(el('small',' · 语音'));
+  line.append(el('td',x.time+(x.legacy?'*':'')),cell);
+  $('list').append(line);
  }
 }
 bind('csv',()=>{
  const lines=[['日期','时间（北京）','来源','高压 mmHg','低压 mmHg','脉搏 次/分','药名','用量','服药情况','当时情况','症状或反应','备注'],...rows.map(x=>[x.date,x.time,x.legacy?'旧记录时间':x.photo?'照片核对':x.voice?'语音核对':'手填',x.sys,x.dia,x.pulse,x.drug,x.dose,x.type==='med'?x.state:'',x.context,x.symptom,x.note])];
  const quote=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
  const a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
- a.download='血压用药-'+(archiveEnd||beijing().slice(0,10))+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ a.download='血压用药-'+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
-let recordDetailsWasOpen=false;
-window.addEventListener('beforeprint',()=>{
- recordDetailsWasOpen=$('recordDetails').open;
- $('recordDetails').open=true;
-});
-window.addEventListener('afterprint',()=>{$('recordDetails').open=recordDetailsWasOpen});
 $('print').onclick=()=>window.print();
 bind('refresh',reload);
-$('reportRange').onchange=()=>{archiveEnd='';return run(reload)};
+$('reportDate').value=$('reportDate').max=beijing().slice(0,10);
+$('reportDate').onchange=()=>{if(!$('reportDate').value)$('reportDate').value=beijing().slice(0,10);return run(reload)};
 $('back').hidden=local;
-$('voiceLink').hidden=local&&!demo;
-if(home)$('voiceLink').onclick=event=>{event.preventDefault();tellHome('mama:openCareVoice')};
-$('recordDetails').open=!home;
-if(demo)$('voiceLink').onclick=e=>{e.preventDefault();msg('手机家庭版会打开「小棉袄」语音聊天。试说“刚刚量血压 136、82”。')};
+$('voiceRecord').hidden=local&&!demo;
+if(demo)$('voiceRecord').onclick=()=>msg('家庭版可在这里直接录一条语音。');
 $('mode').textContent=demo?'效果预览 · 下方为虚构示例，可切换日期范围。':local?'本机版 · 仅保存在当前浏览器，不同步。清理浏览器会丢失记录，请定期导出。':'家庭测试版 · 仅用虚构资料。记录由家庭成员共享，暂不上传真实病历。';
 run(async()=>{
  if(local)db=await new Promise((resolve,reject)=>{
@@ -456,6 +498,13 @@ run(async()=>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
  await reload();
+ if(!local){
+  const {setUpCareRecorder}=await import('./care-recorder.js?v=1');
+  setUpCareRecorder($('voiceRecord'),{
+   onAudio:uploadVoice,onStatus:msg,onError:msg,
+   canRecord:()=>{if(pendingVoiceUpload){msg('先重发刚才的语音。');return false;}return true;}
+  });
+ }
  tellHome('mama:careReady');
  if(!local&&!home){
   const stored=sessionStorage.getItem('mama-voice-care-draft');
