@@ -67,7 +67,9 @@ async function init(){
  familyAccessMessage("正在打开家庭记录…");
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
- const invite=linkOptions.get("family");
+ const connection=linkOptions.get("connect");
+ const invite=connection||linkOptions.get("family");
+ const action=connection?"family_connect":"family_link";
  try{
   const session=await api("auth");
   if(session.authenticated&&session.role==="member"){
@@ -76,20 +78,25 @@ async function init(){
    return;
   }
   if(invite===null){
-   familyAccessMessage("请打开家人发来的家庭专属链接。");
+   familyAccessMessage("请用小棉袄的私用链接打开。");
    return;
   }
-  const activated=await api("auth","POST",{action:"family_link",invite});
-  if(activated.role!=="member")throw new Error("家庭链接验证失败");
+  await api("auth","POST",{action,invite});
+  const verified=await api("auth");
+  if(!verified.authenticated||verified.role!=="member"){
+   familyAccessMessage("请用手机自带浏览器打开同一条链接。",true);
+   return;
+  }
   removeFamilyFragment(linkOptions);
   showPrivate();
  }catch(error){
-  familyAccessMessage(error.status===401?"家庭链接不完整或已失效。":"家庭记录暂时连不上。",error.status!==401);
+  familyAccessMessage(error.status===401?"链接不完整或已失效。":"暂时连不上小棉袄。",error.status!==401);
  }
 }
 
 function removeFamilyFragment(options){
  options.delete("family");
+ options.delete("connect");
  const remaining=options.toString();
  history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
 }
@@ -595,5 +602,5 @@ const initialSession=init();
 window.addEventListener("hashchange",async()=>{
  await initialSession;
  const options=new URLSearchParams(location.hash.slice(1));
- if(options.has("family")&&role!=="member")await init();
+ if((options.has("family")||options.has("connect"))&&role!=="member")await init();
 });

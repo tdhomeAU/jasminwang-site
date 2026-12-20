@@ -55,6 +55,12 @@ async function getBody(request,max=4000){
  return JSON.parse(raw);
 }
 
+async function validFamilyConnectCode(code){
+ if(typeof code!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(code)||Date.now()>familyConnectExpires)return false;
+ const hash=Array.from(await digest(code),byte=>byte.toString(16).padStart(2,"0")).join("");
+ return byteEqual(enc.encode(hash),familyConnectHash);
+}
+
 async function connectFamily(request,env){
  const url=new URL(request.url);
  const headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer",
@@ -64,12 +70,10 @@ async function connectFamily(request,env){
  if(!sessionReady(env))return fail("家庭记录暂时连不上，请稍后再打开这条链接。",503);
  if(await identity(request,env)==="member")return new Response(null,{status:303,headers:{...headers,Location:"/mama/"}});
  const code=url.searchParams.get("code")||"";
- if(!/^[A-Za-z0-9_-]{43}$/.test(code)||Date.now()>familyConnectExpires)
-  return fail("这条家庭链接已失效，或没有复制完整。",401);
- const hash=Array.from(await digest(code),byte=>byte.toString(16).padStart(2,"0")).join("");
- if(!byteEqual(enc.encode(hash),familyConnectHash))return fail("这条家庭链接已失效，或没有复制完整。",401);
+ if(!await validFamilyConnectCode(code))return fail("这条家庭链接已失效，或没有复制完整。",401);
  const session=await issueSession(env,"member");
- return new Response(null,{status:303,headers:{...headers,Location:"/mama/","Set-Cookie":session.headers.get("Set-Cookie")}});
+ // The first-party page can establish the session again if an external browser dropped the redirect cookie.
+ return new Response(null,{status:303,headers:{...headers,Location:"/mama/#connect="+code,"Set-Cookie":session.headers.get("Set-Cookie")}});
 }
 
 async function recordAuth({request,env},method){
@@ -81,10 +85,14 @@ async function recordAuth({request,env},method){
  let body;try{body=await getBody(request,1000);}catch{return json({error:"请求内容无效"},400);}
  if(!body||typeof body!=="object"||Array.isArray(body))return json({error:"请求内容无效"},400);
  if(body.action==="logout")return json({ok:true},200,{"Set-Cookie":cookie("",0)});
- if(body.action==="family_link"){
+ if(body.action==="family_connect"||body.action==="family_link"){
   const {hostname,protocol}=new URL(request.url);
   if(hostname!==familyPreviewHost||protocol!=="https:")return json({error:"请使用家庭专属测试链接"},403);
   if(!sessionReady(env))return json({error:"家庭资料库暂时连不上"},503);
+  if(body.action==="family_connect"){
+   if(!await validFamilyConnectCode(body.invite))return json({error:"家庭链接不完整或已失效"},401);
+   return issueSession(env,"member");
+  }
   if(typeof body.invite!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.invite))return json({error:"家庭链接无效"},401);
   const hash=Array.from(await digest(body.invite),byte=>byte.toString(16).padStart(2,"0")).join("");
   const hashBytes=enc.encode(hash);
