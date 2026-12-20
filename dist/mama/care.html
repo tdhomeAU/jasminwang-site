@@ -423,14 +423,18 @@ function mean(numbers){
 
 const weeklyTimeSlots=[
  ['清晨','03:00','06:59'],
- ['早上','07:00','08:59'],
- ['上午','09:00','11:59'],
- ['中午','12:00','14:59'],
- ['下午','15:00','17:59'],
- ['晚上','18:00','20:59'],
- ['深夜','21:00','23:59'],
- ['凌晨','00:00','02:59'],
+ ['早上','07:00','09:59'],
+ ['上午','10:00','12:59'],
+ ['午后','13:00','15:59'],
+ ['傍晚','16:00','18:59'],
+ ['晚上','19:00','21:59'],
+ ['深夜','22:00','00:59'],
+ ['凌晨','01:00','02:59'],
 ];
+
+function inWeeklyTimeSlot(time,{first,last}){
+ return first<=last ? time>=first&&time<=last : time>=first||time<=last;
+}
 
 function renderWeeklyPatterns(readings,end){
  const target=$('patternRows');
@@ -438,10 +442,10 @@ function renderWeeklyPatterns(readings,end){
  $('weekRange').textContent=start+' 至 '+end.slice(5);
  target.replaceChildren();
  const buckets=weeklyTimeSlots.map(([label,first,last])=>({
-  label,first,last,hours:first+'–'+last,days:new Map()
+  label,first,last,hours:first+(first>last?'–次日 ':'–')+last,days:new Map()
  }));
  for(const row of readings){
-  const group=buckets.find(slot=>row.time>=slot.first&&row.time<=slot.last);
+  const group=buckets.find(slot=>inWeeklyTimeSlot(row.time,slot));
   if(!group)continue;
   if(!group.days.has(row.date))group.days.set(row.date,[]);
   group.days.get(row.date).push(row);
@@ -485,7 +489,7 @@ function renderWeeklyPatterns(readings,end){
   if(group===highest)value.append(el('span','平均高压最高','ranking-note'));
   row.append(label,value,el('td',group.count?`${group.days.size}天 · ${group.count}次`:'无记录'));
  }
- target.append(table,el('small','单位 mmHg · 先按天平均','week-method'));
+ target.append(table,el('small','单位 mmHg · 先按记录日期平均','week-method'));
 }
 
 let pendingVoiceUpload=null;
