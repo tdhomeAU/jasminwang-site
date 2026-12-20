@@ -52,13 +52,12 @@
  <main id="familyGate" class="shell">
   <section class="panel" aria-labelledby="familyGateTitle">
    <h1 id="familyGateTitle" style="margin:0 0 10px">小棉袄</h1>
-   <p id="familyGateMessage" class="muted" role="status">正在打开家庭记录…</p>
-   <button id="retryFamilyAccess" type="button" hidden>再试一次</button>
-   <noscript>请用手机浏览器打开家庭专属链接。</noscript>
+   <p id="familyGateMessage" class="muted" role="status">正在打开记录页…</p>
+   <noscript>请在开启 JavaScript 的手机浏览器打开。</noscript>
   </section>
  </main>
  <main id="familyApp" class="shell" hidden>
-  <header class="hero">
+  <header id="familyHero" class="hero" hidden>
    <div class="portrait"><img data-src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
    <div class="hero-copy">
     <h1 id="dailyWelcome">欢迎回来，郑妈妈。</h1>
@@ -71,6 +70,7 @@
   </header>
   <section class="panel" aria-labelledby="careHomeTitle">
    <h2 id="careHomeTitle">血压与用药</h2>
+   <p id="publicRecordsHint" class="muted" hidden>这里填写的记录仅存在本机，可在下方导出。</p>
    <iframe id="homeCareTrends" title="血压与用药记录" allow="microphone" hidden></iframe>
   </section>
   <div id="chatPanel" aria-label="语音聊天" hidden>
@@ -131,7 +131,7 @@
    <button id="logout" class="secondary" type="button">退出家庭模式</button>
   </div>
   </div>
-  <details id="otherRoutines" class="other-routines">
+  <details id="otherRoutines" class="other-routines" hidden>
    <summary>其他日常</summary>
   <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
@@ -220,6 +220,6 @@
   </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-family-link-retry"></script>
+ <script type="module" src="./app.js?v=20261220-public-device-records"></script>
 </body>
 </html>

@@ -58,13 +58,8 @@ function openHomeChat(forCare){
  $("chatPanel").scrollIntoView({block:"start"});
 }
 
-function familyAccessMessage(message,retry=false){
- $("familyGateMessage").textContent=message;
- $("retryFamilyAccess").hidden=!retry;
-}
-
 async function init(){
- familyAccessMessage("正在打开家庭记录…");
+ $("familyGateMessage").textContent="正在打开记录页…";
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const connection=linkOptions.get("connect");
@@ -77,20 +72,17 @@ async function init(){
    showPrivate();
    return;
   }
-  if(invite===null){
-   familyAccessMessage("请用小棉袄的私用链接打开。");
-   return;
-  }
+  if(invite===null){showPublicRecords();return;}
   await api("auth","POST",{action,invite});
   const verified=await api("auth");
   if(!verified.authenticated||verified.role!=="member"){
-   familyAccessMessage("请用手机自带浏览器打开同一条链接。",true);
+   showPublicRecords("暂未连上家庭记录。这里填的内容只存在本机。");
    return;
   }
   removeFamilyFragment(linkOptions);
   showPrivate();
  }catch(error){
-  familyAccessMessage(error.status===401?"链接不完整或已失效。":"暂时连不上小棉袄。",error.status!==401);
+  showPublicRecords(invite?"暂未连上家庭记录。这里填的内容只存在本机。":undefined);
  }
 }
 
@@ -100,17 +92,36 @@ function removeFamilyFragment(options){
  const remaining=options.toString();
  history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
 }
+function showPublicRecords(message){
+ role=null;
+ $("familyGate").hidden=true;
+ $("familyApp").hidden=false;
+ $("familyHero").hidden=true;
+ $("otherRoutines").hidden=true;
+ $("careHomeTitle").textContent="小棉袄 · 血压与用药";
+ const hint=$("publicRecordsHint");
+ hint.hidden=false;
+ hint.textContent=message||"这里填写的记录仅存在本机，可在下方导出。";
+ const trends=$("homeCareTrends");
+ trends.src="./care.html?home=1&mode=device&v=public-device-records";
+ trends.hidden=false;
+}
+
 function showPrivate(){
  role="member";
  $("familyGate").hidden=true;
  $("familyApp").hidden=false;
+ $("familyHero").hidden=false;
+ $("otherRoutines").hidden=false;
+ $("careHomeTitle").textContent="血压与用药";
+ $("publicRecordsHint").hidden=true;
  const portrait=$("familyApp").querySelector("img[data-src]");
  portrait.src=portrait.dataset.src;
  for(const icon of document.querySelectorAll("link[data-family-icon]"))icon.href=icon.dataset.familyIcon;
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=restored-three-hour";
+ trends.src="./care.html?home=1&layout=inline&v=public-device-records";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);
@@ -597,7 +608,6 @@ window.addEventListener("message",event=>{
   }
  }
 });
-$("retryFamilyAccess").addEventListener("click",()=>init());
 const initialSession=init();
 window.addEventListener("hashchange",async()=>{
  await initialSession;

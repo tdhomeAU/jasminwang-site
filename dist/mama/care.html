@@ -162,7 +162,9 @@ body.home #chart:has(svg){min-height:95px}
 </main>
 <script>
 const $=id=>document.getElementById(id), form=$('entry'), fields=form.elements;
-const home=new URLSearchParams(location.search).get('home')==='1'&&parent!==window;
+const params=new URLSearchParams(location.search);
+const home=params.get('home')==='1'&&parent!==window;
+const deviceMode=params.get('mode')==='device';
 document.body.classList.toggle('home',home);
 function tellHome(type,data){
  if(home)parent.postMessage({type,data},location.origin);
@@ -181,7 +183,7 @@ if(home){
  });
 }
 
-const local=location.protocol==='file:',demo=local&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
+const local=location.protocol==='file:'||deviceMode,demo=location.protocol==='file:'&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
 const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
 const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
@@ -649,7 +651,8 @@ if(demo)$('voiceRecord').onclick=()=>msg('家庭版可在这里直接录一条�
 $('mode').textContent=demo?'效果预览 · 下方为虚构示例，可切换日期范围。':local?'本机版 · 仅保存在当前浏览器，不同步。清理浏览器会丢失记录，请定期导出。':'家庭测试版 · 仅用虚构资料。记录由家庭成员共享，暂不上传真实病历。';
 run(async()=>{
  if(local)db=await new Promise((resolve,reject)=>{
-  const req=indexedDB.open(demo?'mama-care-demo-1':'mama-care-1',1);
+  const database=demo?'mama-care-demo-1':deviceMode?'mama-care-device-1':'mama-care-1';
+  const req=indexedDB.open(database,1);
   req.onupgradeneeded=()=>req.result.createObjectStore('items',{keyPath:'id'});
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
