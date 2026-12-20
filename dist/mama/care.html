@@ -11,9 +11,9 @@ a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px
 #actions .entry-points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 #voiceRecord[aria-pressed="true"]{background:#a13359;color:white}
 #voiceProvider{margin:6px 0 0;font-size:12px;color:#715c65}
-#dailyTable{width:100%;border-collapse:collapse;margin:6px 0 14px;text-align:left;font-size:15px}
+#dailyTable{width:100%;border-collapse:collapse;margin:6px 0 14px;text-align:left;font-size:16px;font-variant-numeric:tabular-nums}
 #dailyTable th,#dailyTable td{padding:6px 5px;border-bottom:1px solid #f1dbe0}
-#dailyTable th:first-child,#dailyTable td:first-child{width:21%;white-space:nowrap}
+#dailyTable th:first-child,#dailyTable td:first-child{width:22%;white-space:nowrap}
 #dailyTable .record-edit{width:auto;min-height:38px;padding:5px 0;text-align:left;background:transparent}
 #dailyTable .record-edit:hover{text-decoration:underline}
 #reportDate{width:auto;margin:0;font-size:15px;min-height:42px}
@@ -22,7 +22,20 @@ a,summary{color:#943454;cursor:pointer}h1,h2,p{margin:0 0 10px}h1{font-size:34px
 .voice-row{font-size:14px;border-bottom:1px solid #eee1e6;padding:8px 0}
 .voice-row audio{display:block;width:100%;height:36px;margin:4px 0}
 .voice-row summary{margin-top:4px}
-#chartTitle{font-size:17px;margin-top:16px}
+#reportTitle{margin:0}
+.day-heading{border-top:1px solid #e8d7df;padding-top:15px;margin-top:20px}
+#chartTitle,#tableTitle{font-size:17px;margin:16px 0 6px}
+#chartReadout{display:flex;min-height:43px;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:#f8f0f4;border-radius:10px;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+#chartReadout strong{font-size:19px}
+#chartReadout small{font-size:13px}
+#chartLegend{display:flex;gap:12px;flex-wrap:wrap}
+.kind{display:inline-block;font-weight:650;vertical-align:middle;font-size:12px;padding:2px 6px;border-radius:7px;margin-right:7px;background:#f5e8ee;color:#843951}
+.kind-med{background:#ede6f5;color:#63428b}
+.voice-origin{font-size:12px}
+#dailyTable .record-edit{width:100%;color:#452d37}
+#dailyTable th{font-size:14px;color:#6f5661}
+#voiceNotes>summary{font-size:15px;margin:8px 0}
+@media print{#chartReadout{display:none}}
 #deleteEntry{margin-top:8px}
 @media print{.print-date{display:block}#voiceNotes{display:none}}
 #chart{padding-top:5px;border-radius:12px;background:#fffcfd}
@@ -37,7 +50,8 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 #msg{position:sticky;top:4px;background:#fff4da;color:#773307;padding:10px;z-index:1;border-radius:10px}#msg:empty,[hidden]{display:none!important}
 .item{border-top:1px solid #efdee4;padding:14px 0;overflow-wrap:anywhere;break-inside:avoid}.item b{font-size:20px}
 .bp{color:#ac3159}.low{color:#166b71}.med{color:#6c46a0}
-#chart{overflow-x:auto}#drafts button{margin-bottom:8px;overflow-wrap:anywhere}svg{display:block;width:100%;min-width:560px}
+#drafts button{margin-bottom:8px;overflow-wrap:anywhere}#chart svg{display:block;width:100%;max-height:322px;touch-action:pan-y;font-variant-numeric:tabular-nums}
+#chart svg:focus-visible{outline:2px solid #a13359;outline-offset:2px}
 #queue button{margin-top:6px;text-align:left}#review{border:2px solid #a13359}
 @media(max-width:480px){section,form,article{padding:13px}input,select{font-size:16px}main{padding:14px 10px}.grid{gap:6px}}
 body.home {background:transparent}
@@ -50,12 +64,24 @@ body.home #actions .entry-points button{padding:9px 4px}
 body.home #actions #bp,body.home #actions #med{background:#a63c60;color:white}
 body.home #actions #pick{font-size:17px}
 body.home #report .row h2{font-size:18px}
-#patterns{margin:16px 0;padding:10px 12px;background:#faf1f4;border-radius:12px}
-#patterns p{font-size:14px;margin:4px 0}
-body.home body.home #report .report-options{margin:8px 0}
+#patterns{margin:14px 0 0;padding:12px;background:#fcf6f8;border:1px solid #efdce4;border-radius:14px}
+#patterns h3{font-size:17px;margin:0}
+.week-header{align-items:baseline;gap:4px}
+.week-header small,.week-method{font-size:12px}
+.week-lead{font-size:17px;line-height:1.45;margin:8px 0 4px;color:#5d2e42}
+.week-detail{font-size:14px;margin:0 0 8px;color:#715c65}
+.week-table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+.week-table th,.week-table td{padding:6px 4px;border-top:1px solid #eddee5}
+.week-table thead th{font-size:12px;font-weight:550;color:#715c65}
+.week-table tbody th{font-size:14px;font-weight:650}
+.week-table tbody th small{display:block;font-size:11px;font-weight:400;white-space:nowrap}
+.week-table .week-top td:nth-child(2){color:#9b3056}
+.week-table td:nth-child(2){font-size:17px;font-weight:750;white-space:nowrap}
+.week-table td:last-child{font-size:12px;white-space:nowrap}
+.week-method{display:block;margin:7px 0 0}
+body.home #report .report-options{margin:8px 0}
 body.home #list{max-height:750px;overflow:auto}
 body.home #inbox{margin:12px 0 0}
-body.home #scrollTip{display:none}
 .report-options>summary,.record-details>summary{margin:10px 0}
 .record-details:not([open]) #list{display:none}
 @media print{body.home #list{max-height:none;overflow:visible}body .record-details>summary{display:none}}
@@ -107,17 +133,18 @@ body.home #chart:has(svg){min-height:95px}
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div id="patterns"><h3>过去 7 天的规律</h3><div id="patternRows"></div></div>
-<div class="row"><h2 id="reportTitle">每日记录</h2>
+<div id="patterns"><div class="row week-header"><h3>七天血压</h3><small id="weekRange"></small></div><div id="patternRows"></div></div>
+<div class="row day-heading"><h2 id="reportTitle">当天记录</h2>
  <input class="screen" type="date" id="reportDate" aria-label="记录日期">
 </div>
 <h3 class="print-date" id="range"></h3>
-<table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">记录</th></tr></thead><tbody id="list"></tbody></table>
-<div id="voiceNotes" hidden><h3>语音条</h3><div id="voiceRows"></div></div>
-<h2 id="chartTitle">当天血压图</h2>
-
-<div class="screen hint" id="scrollTip" hidden>左右滑动看全天。</div><div id="chart"></div>
-<p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 服药</b>　mmHg</p>
+<h3 id="chartTitle">血压和用药时间</h3>
+<div id="chartReadout" aria-live="polite" hidden></div>
+<div id="chart"></div>
+<p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b><b class="low">■ 低压</b><b class="med">◆ 用药</b><span>mmHg</span></p>
+<h3 id="tableTitle">记录明细</h3>
+<table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">血压 / 用药</th></tr></thead><tbody id="list"></tbody></table>
+<details id="voiceNotes" hidden><summary id="voiceSummary">语音条</summary><div id="voiceRows"></div></details>
 <details class="report-options screen"><summary>导出</summary>
 <div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
@@ -331,15 +358,17 @@ function mean(numbers){
 
 function renderWeeklyPatterns(readings,end){
  const target=$('patternRows');
+ const start=new Date(Date.parse(end)-6*86400000).toISOString().slice(5,10);
+ $('weekRange').textContent=start+' 至 '+end.slice(5);
  target.replaceChildren();
  if(!readings.length){
-  target.append(el('p','过去 7 天还没有可用于比较时段的血压记录。'));
+  target.append(el('p','暂无可比较的血压记录。','week-detail'));
   return;
  }
  const buckets=[
-  {label:'早上 05–12 点',days:new Map()},
-  {label:'下午 12–18 点',days:new Map()},
-  {label:'晚上和凌晨',days:new Map()},
+  {label:'早上',hours:'05:00–11:59',days:new Map()},
+  {label:'下午',hours:'12:00–17:59',days:new Map()},
+  {label:'夜间',hours:'18:00–04:59',days:new Map()},
  ];
  for(const row of readings){
   const hour=Number(row.time.slice(0,2));
@@ -347,28 +376,43 @@ function renderWeeklyPatterns(readings,end){
   if(!group.days.has(row.date))group.days.set(row.date,[]);
   group.days.get(row.date).push(row);
  }
- const averages=buckets.filter(group=>group.days.size).map(group=>{
+ const averages=buckets.map(group=>{
   const days=[...group.days.values()];
-  return {
-   label:group.label,days:days.length,count:days.reduce((sum,day)=>sum+day.length,0),
-   sys:mean(days.map(day=>mean(day.map(row=>Number(row.sys))))),
-   dia:mean(days.map(day=>mean(day.map(row=>Number(row.dia))))),
-  };
+  const dailyMeans=Array.from(group.days,([date,day])=>[date,mean(day.map(row=>Number(row.sys)))]);
+  return {...group,count:days.reduce((sum,day)=>sum+day.length,0),
+   sys:days.length?mean(dailyMeans.map(([,value])=>value)):null,
+   dia:days.length?mean(days.map(day=>mean(day.map(row=>Number(row.dia))))):null,
+   dailyMeans:new Map(dailyMeans)};
  });
- const comparable=averages.filter(group=>group.days>=2).sort((a,b)=>b.sys-a.sys);
+ const comparable=averages.filter(group=>group.days.size>=2).sort((a,b)=>b.sys-a.sys);
+ let highest=null;
  if(comparable.length>=2){
-  const top=comparable[0],bottom=comparable.at(-1);
-  const difference=Math.round(top.sys-bottom.sys);
-  const equalTop=comparable.filter(group=>Math.round(group.sys)===Math.round(top.sys));
-  const lead=equalTop.length>1
-   ?`${equalTop.map(group=>group.label).join('和')}平均高压并列最高，约 ${Math.round(top.sys)}。`
-   :`${top.label}平均高压最高，约 ${Math.round(top.sys)}，比${bottom.label}高约 ${difference} mmHg。`;
-  target.append(el('p',lead+'复诊时可以先看这些时段的原始记录。'));
- }else target.append(el('p','已有的时段平均值如下。可比较的时段天数还少，先继续按实际情况记录。'));
+  const [top,second]=comparable;
+  if(Math.round(top.sys)!==Math.round(second.sys)){
+   highest=top;
+   target.append(el('p',`${top.label}的平均高压最高，约 ${Math.round(top.sys)}。`,'week-lead'));
+   const other=comparable.at(-1);
+   const differences=[...top.dailyMeans].filter(([date])=>other.dailyMeans.has(date))
+     .map(([date,value])=>value-other.dailyMeans.get(date));
+   const difference=differences.length>=2?Math.round(mean(differences)):0;
+   if(difference>0)target.append(el('p',`${differences.length} 天两个时段都有测量，${top.label}平均比${other.label}高 ${difference} mmHg。`,'week-detail'));
+   if(averages.some(group=>group.days.size===1))target.append(el('p','最高时段只比较记录了至少 2 天的时段。','week-detail'));
+  }else target.append(el('p','记录较多的时段里，最高的两个平均高压接近。','week-lead'));
+ }else target.append(el('p','有多个时段各记满两天后，再比较哪个时段较高。','week-detail'));
+
+ const table=el('table','','week-table');
+ const head=table.createTHead().insertRow();
+ for(const label of ['时段','平均血压','采样']){const cell=el('th',label);cell.scope='col';head.append(cell);}
+ const body=table.createTBody();
  for(const group of averages){
-  target.append(el('p',`${group.label}　${Math.round(group.sys)} / ${Math.round(group.dia)} mmHg（${group.days} 天，${group.count} 次）`));
+  const row=body.insertRow();
+  if(group===highest)row.className='week-top';
+  const label=el('th',group.label);label.scope='row';
+  label.append(el('small',group.hours));
+  const average=group.count?`${Math.round(group.sys)} / ${Math.round(group.dia)}`:'—';
+  row.append(label,el('td',average),el('td',group.count?`${group.days.size}天 · ${group.count}次`:'无记录'));
  }
- target.append(el('small',`截至 ${end.slice(5)} · 先算每天的时段平均，再按天平均`));
+ target.append(table,el('small','单位 mmHg · 同一时段先按天平均','week-method'));
 }
 
 let pendingVoiceUpload=null;
@@ -408,6 +452,7 @@ function renderVoiceNotes(notes){
  const container=$('voiceRows');
  container.replaceChildren();
  $('voiceNotes').hidden=!notes.length;
+ $('voiceSummary').textContent='语音条（'+notes.length+'）';
  for(const note of notes){
   const line=el('div','','voice-row');
   const state=note.state==='saved'?'已整理':note.state==='processing'?'整理中':'待补填';
@@ -434,47 +479,107 @@ function renderVoiceNotes(notes){
  }
 }
 
+function drawChart(start,end,bloodPressure,medications){
+ const chart=$('chart'),readout=$('chartReadout');
+ const events=[...bloodPressure,...medications].sort((a,b)=>instant(a)-instant(b));
+ if(!events.length){
+  chart.replaceChildren(el('p','当天还没有记录。','hint'));
+  readout.hidden=$('chartLegend').hidden=true;
+  return;
+ }
+ const left=38,right=339,top=16,bottom=166,medY=190,labelY=217;
+ const values=bloodPressure.flatMap(row=>[Number(row.sys),Number(row.dia)]);
+ const lo=Math.max(0,Math.floor((Math.min(65,...values)-5)/20)*20);
+ const hi=Math.ceil((Math.max(135,...values)+5)/20)*20;
+ const x=row=>left+(right-left)*(instant(row)-start)/(end-start);
+ const y=value=>bottom-(bottom-top)*(value-lo)/(hi-lo);
+ const step=hi-lo>180?40:20;
+ const parts=['<svg viewBox="0 0 360 228" tabindex="0" role="img" aria-label="当天血压和用药时间图。用左右方向键选读数。" font-size="12" fill="#69545d">'];
+ for(let value=lo;value<=hi;value+=step){
+  parts.push(`<text x="32" y="${y(value)+4}" text-anchor="end">${value}</text><path stroke="#eadde4" d="M${left} ${y(value)}H${right}"/>`);
+ }
+ for(const hour of [0,6,12,18,24]){
+  const tick=left+(right-left)*hour/24;
+  const align=hour===0?'start':hour===24?'end':'middle';
+  parts.push(`<path stroke="#efe6ea" d="M${tick} ${top}V${bottom}"/><text text-anchor="${align}" x="${tick}" y="${labelY}">${String(hour).padStart(2,'0')}:00</text>`);
+ }
+ if(medications.length){
+  parts.push(`<text text-anchor="end" x="32" y="${medY+4}">用药</text><path stroke="#e6d9f0" d="M${left} ${medY}H${right}"/>`);
+  for(const row of medications){
+   const cx=x(row);
+   parts.push(row.state==='已服'
+    ?`<path fill="#67418e" d="M${cx} ${medY-5}l5 5-5 5-5-5z"/>`
+    :`<path stroke="#67418e" stroke-width="2" d="M${cx-4} ${medY-4}l8 8m0-8-8 8"/>`);
+  }
+ }
+ for(const [key,color] of [['sys','#a82e54'],['dia','#167276']]){
+  if(bloodPressure.length>1){
+   const line=bloodPressure.map(row=>x(row)+','+y(row[key])).join(' ');
+   parts.push(`<polyline fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${line}"/>`);
+  }
+  for(const row of bloodPressure){
+   const cx=x(row),cy=y(row[key]);
+   parts.push(key==='sys'
+    ?`<circle fill="${color}" cx="${cx}" cy="${cy}" r="3.4"/>`
+    :`<rect fill="${color}" x="${cx-3.2}" y="${cy-3.2}" width="6.4" height="6.4" rx=".6"/>`);
+  }
+ }
+ parts.push(`<path id="chartCursor" stroke="#797079" stroke-dasharray="4 3" d="M0 ${top}V${medications.length?medY:bottom}" visibility="hidden"/></svg>`);
+ chart.innerHTML=parts.join('');
+ const svg=chart.querySelector('svg'),cursor=chart.querySelector('#chartCursor');
+ let selected=events.indexOf(bloodPressure.at(-1)||events.at(-1));
+ function show(index,initial=false){
+  selected=index;
+  const row=events[index];
+  readout.replaceChildren(el('small',initial?'最近 '+row.time:row.time));
+  const value=row.type==='bp'?row.sys+' / '+row.dia:describe(row);
+  readout.append(el('strong',value,row.type==='bp'?'bp':'med'));
+  if(row.type==='bp')readout.append(el('small','mmHg'));
+  cursor.setAttribute('transform','translate('+x(row)+' 0)');
+  cursor.setAttribute('visibility','visible');
+ }
+ svg.addEventListener('click',event=>{
+  const matrix=svg.getScreenCTM();
+  if(!matrix)return;
+  const point=svg.createSVGPoint();
+  point.x=event.clientX;point.y=event.clientY;
+  const position=point.matrixTransform(matrix.inverse());
+  const candidates=position.y>bottom+9&&medications.length?medications:bloodPressure.length?bloodPressure:events;
+  const nearest=candidates.reduce((a,b)=>Math.abs(x(a)-position.x)<=Math.abs(x(b)-position.x)?a:b);
+  show(events.indexOf(nearest));
+ });
+ svg.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+  event.preventDefault();
+  show(Math.min(events.length-1,Math.max(0,selected+(event.key==='ArrowLeft'?-1:1))));
+ });
+ readout.hidden=$('chartLegend').hidden=false;
+ show(selected,true);
+}
+
 function draw(start,end){
  $('range').textContent=beijing(start).slice(0,10);
- const bp=rows.filter(x=>x.type==='bp'),med=rows.filter(x=>x.type==='med');
-
-
- $('drugs').replaceChildren(...[...new Set(med.map(x=>x.drug).filter(Boolean))].map(v=>el('option',v)));
- const values=bp.flatMap(x=>[+x.sys,+x.dia]);
- const lo=Math.max(0,Math.floor((Math.min(70,...values)-10)/20)*20),hi=Math.ceil((Math.max(130,...values)+10)/20)*20;
- const X=r=>50+640*(instant(r)-start)/(end-start),Y=v=>195-165*(v-lo)/(hi-lo);
- let svg='<svg viewBox="0 0 730 270" role="img" aria-label="按实际时间显示血压及服药记录" font-size="'+(home?23:16)+'" fill="#69545d">';
- for(let v=lo;v<=hi;v+=(hi-lo>180?40:20))svg+='<text x="6" y="'+(Y(v)+5)+'">'+v+'</text><path stroke="#eadfe3" d="M50 '+Y(v)+'h640"/>';
- const days=(end-start)/86400000,steps=days===7?7:6;
- for(let i=0;i<(days===1?6:steps);i++){
-  const day=Math.floor(days*i/steps);
-  svg+='<text text-anchor="middle" x="'+(50+640*(days===1?i/6:day/days))+'" y="257">'+(days===1?i*4+':00':beijing(start+day*86400000).slice(5,10))+'</text>';
- }
- svg+='<text x="6" y="227">药</text><path stroke="#e4d5ef" d="M50 222h640"/>';
- for(const [k,color] of [['sys','#ac3159'],['dia','#166b71']]){
-  bp.forEach((x,i)=>{
-   const prev=bp[i-1],a=X(x),b=Y(x[k]);
-   if(prev&&instant(x)-instant(prev)<=86400000)svg+='<path fill="none" stroke="'+color+'" stroke-width="2" d="M'+X(prev)+' '+Y(prev[k])+'L'+a+' '+b+'"/>';
-   svg+='<g fill="'+color+'"><title>'+beijing(instant(x))+' '+Number(x[k])+'</title>'+(k==='sys'?'<circle cx="'+a+'" cy="'+b+'" r="5"/>':'<rect x="'+(a-4)+'" y="'+(b-4)+'" width="8" height="8"/>')+'</g>';
-  });
- }
- for(const x of med)svg+='<text text-anchor="middle" fill="#6c46a0" font-size="21" x="'+X(x)+'" y="229">'+(x.state==='已服'?'◆':'×')+'</text>';
- $('chart').innerHTML=rows.length?svg+'</svg>':'<p>这段时间还没有记录</p>';
- $('chartLegend').hidden=rows.length===0;
- $('scrollTip').hidden=$('chart').scrollWidth<=$('chart').clientWidth;
- $('list').replaceChildren();
+ const readings=rows.filter(x=>x.type==='bp'),medications=rows.filter(x=>x.type==='med');
+ $('drugs').replaceChildren(...[...new Set(medications.map(x=>x.drug).filter(Boolean))].map(v=>el('option',v)));
+ drawChart(start,end,readings,medications);
+ const list=$('list');
+ list.replaceChildren();
  if(!rows.length){
-  const line=el('tr',''),cell=el('td','当天还没有记录');
-  cell.colSpan=2;line.append(cell);$('list').append(line);
+  const row=el('tr',''),cell=el('td','—');
+  cell.colSpan=2;row.append(cell);list.append(row);
  }
  for(const x of rows){
-  const line=el('tr',''),cell=el('td',''),text=describe(x);
-  const value=x.legacy||x.sample?el('span',text):el('button',text,'record-edit');
+  const row=el('tr',''),cell=el('td','');
+  const bp=x.type==='bp',label=bp?'血压':x.state==='未服'?'未服':'用药';
+  const text=bp?describe(x):[x.drug,x.dose].filter(Boolean).join(' ')||describe(x);
+  const value=x.legacy||x.sample?el('span',''):el('button','','record-edit');
   if(!x.legacy&&!x.sample)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
+  value.append(el('span',label,bp?'kind':'kind kind-med'),document.createTextNode(text));
   cell.append(value);
-  if(x.voice)cell.append(el('small',' · 语音'));
-  line.append(el('td',x.time+(x.legacy?'*':'')),cell);
-  $('list').append(line);
+  if(x.voice)cell.append(el('small',' · 语音','voice-origin'));
+  if(x.legacy&&x.note)cell.append(el('div',x.note,'hint'));
+  row.append(el('td',x.time+(x.legacy?'*':'')),cell);
+  list.append(row);
  }
 }
 bind('csv',()=>{
