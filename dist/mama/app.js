@@ -7,6 +7,7 @@ let recentRecords=[],recentArchive=[];
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
+const careVoiceMode=new URLSearchParams(location.search).has("careVoice");
 const greetedDayKey="mama_voice_greeted_day";
 let greetedDay="";
 try{greetedDay=localStorage.getItem(greetedDayKey)||"";}catch{}
@@ -35,6 +36,11 @@ async function api(path,method="GET",body){
  return data;
 }
 async function init(){
+ if(careVoiceMode){
+  $("careVoiceGuide").hidden=false;
+  $("chatTask").click();
+  $("chatPanel").scrollIntoView();
+ }
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const invite=linkOptions.get("family");
@@ -124,15 +130,31 @@ function showPending(next,help="这是根据语音识别的草稿，可能有错
  glucose:`血糖：${next.value} mmol/L`,medication_taken:"本人报告已服药",medication_missed:"本人报告漏服或未服药",
  medication_draft:"用药清单草稿（需医生核对）",feeling:"今天的感受",lipids:"血脂检查相关记录"};
  el.pendingText.textContent=(titles[next.kind]||"健康记录")+"\n"+next.text;
+ $("reviewVoiceCare").hidden=!next.entry;
+ $("confirm").hidden=Boolean(next.entry&&!completeCareSpeech(next.entry));
  $("pendingHelp").textContent=help;
  el.pending.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
+function reviewVoiceCare(){
+ if(!pending?.entry)return;
+ sessionStorage.setItem("mama-voice-care-draft",JSON.stringify(pending.entry));
+ location.href="./care.html";
+}
+$("reviewVoiceCare").addEventListener("click",reviewVoiceCare);
+
 async function savePending(){
  if(!pending||saving)return;
  saving=true;$("confirm").disabled=true;
  try{
-  await api("records","POST",pending);pending=null;el.pending.hidden=true;
-  status("已确认并保存到健康日记。");
+  if(pending.entry){
+   if(!completeCareSpeech(pending.entry)){reviewVoiceCare();return;}
+   const result=await api("care","POST",{id:pending.id,entry:pending.entry,confirmed:true});
+   status(result.duplicate?"这条记录已存在。":"已保存到血压与用药记录。");
+  }else{
+   await api("records","POST",pending);
+   status("已确认并保存到健康日记。");
+  }
+  pending=null;el.pending.hidden=true;
   await Promise.all([refresh(),dashboard.refresh()]);
  }
  catch(error){status("没有保存成功："+error.message,true);$("pendingHelp").textContent="没有保存成功。"+error.message;}
@@ -180,11 +202,52 @@ function addTranscript(speaker,text){
  el.conversation.prepend(div);
  while(el.conversation.children.length>8)el.conversation.lastChild.remove();
 }
+function speechClock(text,now){
+ if(/昨天|前天|上周|明天|下周|(?:\d{1,2}月\d{1,2}(?:日|号))/.test(text))return "";
+ const clock=text.match(/(?:(凌晨|早上|上午|中午|下午|傍晚|晚上)\s*)?(\d{1,2})(?:[:：](\d{2})|点\s*(?:(半)|(\d{1,2})\s*分?)?)/);
+ if(!clock)return /刚刚|刚才|现在/.test(text)?now.slice(11):"";
+ let hour=Number(clock[2]);
+ if(/下午|傍晚|晚上/.test(clock[1]||"")&&hour<12)hour+=12;
+ const minute=clock[4]?30:Number(clock[3]||clock[5]||0);
+ return hour<24&&minute<60?[hour,minute].map(n=>String(n).padStart(2,"0")).join(":"):"";
+}
+function structuredCareSpeech(transcript){
+ const text=transcript.normalize("NFKC");
+ const now=new Date(Date.now()+28800000).toISOString().slice(0,16);
+ const time=speechClock(text,now);
+ const date=/昨天|前天|上周|明天|下周|\d+月\d+日/.test(text)?"":now.slice(0,10);
+ const common={date,time,voice:"yes"};
+ const candidate=proposalFromSpeech(text);
+ if(candidate?.kind==="vitals"){
+  const entry={...common,type:"bp",sys:String(candidate.systolic),dia:String(candidate.diastolic)};
+  return {entry,text:`${date||"日期待填"} ${time||"时间待填"} · 高压 ${entry.sys} / 低压 ${entry.dia}`};
+ }
+ if(!/没吃|没有吃|未服|要吃|打算|如果|能不能|要不要|可以|应该|吗|[?？]/.test(text)){
+  const medication=text.match(/(?:吃了|服用了|服了)\s*([^\d，。！？、；]{1,30}?)\s*((?:\d+(?:\.\d+)?|半|[一二两三四五六七八九十])\s*(?:毫克|mg|片|粒|毫升|ml|克))/i);
+  if(medication){
+   const [,drug,dose]=medication;
+   const entry={...common,type:"med",drug:drug.trim(),dose,state:"已服"};
+   return {entry,text:`${date||"日期待填"} ${time||"时间待填"} · ${entry.drug} ${dose}`};
+  }
+ }
+ return null;
+}
+function completeCareSpeech(entry){
+ return Boolean(entry.date&&entry.time&&(entry.type==="med"?entry.drug&&entry.dose:Number(entry.sys)>Number(entry.dia)));
+}
 function handleSpeech(text){
  addTranscript("user",text);
  if(role!=="member")return;
  if(/^(?:好|嗯|好的)?(?:确认记录|确认保存|可以保存|保存吧|就这样保存)/.test(text)&&pending){savePending();return;}
  if(/^(?:取消记录|不要保存|不保存)/.test(text)&&pending){pending=null;el.pending.hidden=true;status("已取消待保存内容。");return;}
+ if(careVoiceMode){
+  if(pending)return;
+  const draft=structuredCareSpeech(text);
+  if(draft)showPending({...draft,id:"care-"+crypto.randomUUID()},
+   completeCareSpeech(draft.entry)?"请核对后说“确认记录”，也可以点下方按钮修改。":"请打开表单补全日期或时间，再确认保存。");
+  else status("可以说“刚刚量血压 136、82”，或“今天早上 8 点吃了某药 5 毫克”。");
+  return;
+ }
  // Save only recognized words in a family-member session, never raw audio.
  api("archive","POST",{text}).then(()=>refreshArchive()).catch(error=>{
   console.warn("Mama speech archive unavailable",error.message);
@@ -343,7 +406,7 @@ async function startVoice(){
   if(greetedDay!==greeting.day)ctx.greeting=greeting;
   let memory="";
   if(role==="member"){
-   const records=recentRecords.filter(r=>["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
+   const records=recentRecords.filter(r=>!r.content?.care&&["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
     .slice(0,5).map(r=>"（"+tz.format(new Date(r.created_at))+"）"+(r.content?.text||"")).join("；").slice(0,700);
    const archive=archiveContext(recentArchive,greeting.day);
    memory=[records&&"已确认健康日记（本人自述，不是医生诊断）："+records,archive&&"最近聊天中的妈妈原话（语音识别可能有误，只作理解上下文，不作为已核实医疗事实）："+archive].filter(Boolean).join("。 ");

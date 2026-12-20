@@ -60,6 +60,7 @@
     <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
     <button id="chatTask" class="task" type="button" role="tab" aria-controls="chatPanel" aria-selected="false" tabindex="-1"><span class="task-title">聊天</span><span id="dailyChat">聊聊今天</span></button>
    </div>
+   <a href="./care.html" style="display:block;text-align:center;background:#a63c60;color:white;border-radius:16px;margin-top:14px;padding:15px;text-decoration:none;font-size:19px;font-weight:bold">血压与用药 · 手动录入或拍照</a>
    <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
   <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
@@ -114,6 +115,11 @@
    <p id="medicationStatus" class="entry-status" role="status"></p>
   </section>
   <div id="chatPanel" role="tabpanel" aria-labelledby="chatTask" hidden>
+   <section id="careVoiceGuide" class="panel" hidden>
+    <h2>语音记血压和用药</h2>
+    <p class="muted">可以说“刚刚量血压，高压 136，低压 82”，或者“今天早上 8 点吃了某药 5 毫克”。小棉袄先把听到的内容写出来，核对后说“确认记录”即可。</p>
+    <a href="./care.html">查看血压和用药记录</a>
+   </section>
   <section id="consentPanel" class="panel">
    <h2>第一次聊天前，请看一下</h2>
    <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。登录家庭空间后，你说的话的识别文字会自动保存在家庭资料库，供家人查看和今后聊天参考；访客聊天不存档。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
@@ -135,6 +141,7 @@
    <div class="pending">
     <div id="pendingText" class="big"></div>
     <p id="pendingHelp" class="fine"></p>
+    <button id="reviewVoiceCare" type="button" class="secondary wide" hidden>打开表单核对或修改</button>
     <div class="row"><button id="confirm" type="button" class="primary grow">确认保存</button><button id="discard" class="secondary grow" type="button">不保存</button></div>
    </div>
   </section>
@@ -189,6 +196,6 @@
   </section>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261201-trends"></script>
+ <script type="module" src="./app.js?v=20261220-care-voice"></script>
 </body>
 </html>
