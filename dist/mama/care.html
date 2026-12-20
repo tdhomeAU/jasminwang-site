@@ -142,7 +142,7 @@ body.home #chart:has(svg){min-height:95px}
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
 <section id="attention" hidden aria-label="优先留意"></section>
-<div id="patterns"><div class="row week-header"><h3>七天分时段血压</h3><small id="weekRange"></small></div><div id="patternRows"></div><div id="weeklyPeaks"></div></div>
+<div id="patterns"><div class="row week-header"><h3>七天血压 · 每 3 小时</h3><small id="weekRange"></small></div><div id="patternRows"></div><div id="weeklyPeaks"></div></div>
 <div class="row day-heading"><h2 id="reportTitle">当天记录</h2>
  <input class="screen" type="date" id="reportDate" aria-label="记录日期">
 </div>
@@ -421,32 +421,22 @@ function mean(numbers){
  return numbers.reduce((sum,value)=>sum+value,0)/numbers.length;
 }
 
-const weeklyTimeSlots=[
- ['清晨','03:00','06:59'],
- ['早上','07:00','09:59'],
- ['上午','10:00','12:59'],
- ['午后','13:00','15:59'],
- ['傍晚','16:00','18:59'],
- ['晚上','19:00','21:59'],
- ['深夜','22:00','00:59'],
- ['凌晨','01:00','02:59'],
-];
-
-function inWeeklyTimeSlot(time,{first,last}){
- return first<=last ? time>=first&&time<=last : time>=first||time<=last;
-}
-
 function renderWeeklyPatterns(readings,end){
  const target=$('patternRows');
  const start=new Date(Date.parse(end)-6*86400000).toISOString().slice(5,10);
  $('weekRange').textContent=start+' 至 '+end.slice(5);
  target.replaceChildren();
- const buckets=weeklyTimeSlots.map(([label,first,last])=>({
-  label,first,last,hours:first+(first>last?'–次日 ':'–')+last,days:new Map()
+ const names=['凌晨','清晨','早上','上午','中午','下午','晚上','深夜'];
+ const hourLabel=hour=>String(hour).padStart(2,'0')+':00';
+ const buckets=[3,6,9,12,15,18,21,0].map(startHour=>({
+  startHour,label:names[startHour/3],
+  hours:hourLabel(startHour)+'–'+hourLabel(startHour+3),
+  days:new Map()
  }));
+ const byHour=new Map(buckets.map(group=>[group.startHour,group]));
  for(const row of readings){
-  const group=buckets.find(slot=>inWeeklyTimeSlot(row.time,slot));
-  if(!group)continue;
+  const hour=Number(row.time.slice(0,2));
+  const group=byHour.get(Math.floor(hour/3)*3);
   if(!group.days.has(row.date))group.days.set(row.date,[]);
   group.days.get(row.date).push(row);
  }
@@ -480,7 +470,7 @@ function renderWeeklyPatterns(readings,end){
  const body=table.createTBody();
  for(const group of averages){
   const row=body.insertRow();
-  if(group.first==='03:00')row.classList.add('week-focus');
+  if(group.startHour===3)row.classList.add('week-focus');
   if(group===highest)row.classList.add('week-top');
   const label=el('th',group.label);label.scope='row';
   label.append(el('small',group.hours));
@@ -489,7 +479,7 @@ function renderWeeklyPatterns(readings,end){
   if(group===highest)value.append(el('span','平均高压最高','ranking-note'));
   row.append(label,value,el('td',group.count?`${group.days.size}天 · ${group.count}次`:'无记录'));
  }
- target.append(table,el('small','单位 mmHg · 先按记录日期平均','week-method'));
+ target.append(table,el('small','单位 mmHg · 交界时间计入后一段 · 先按天平均','week-method'));
 }
 
 let pendingVoiceUpload=null;
