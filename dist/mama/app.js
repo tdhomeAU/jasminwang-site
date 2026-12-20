@@ -1,4 +1,4 @@
-import { morningTime, setupMorningMeditation } from "./morning.js";
+import { morningTime, setupMorningMeditation } from "./morning.js?v=20261220-audio";
 import { setupDashboard } from "./dashboard.js?v=20261201-trends";
 const $=id=>document.getElementById(id);
 const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),consent:$("consent"),chatArchiveItems:$("chatArchiveItems")};
@@ -7,7 +7,7 @@ let recentRecords=[],recentArchive=[];
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
-const careVoiceMode=new URLSearchParams(location.search).has("careVoice");
+let careVoiceMode=new URLSearchParams(location.search).has("careVoice");
 const greetedDayKey="mama_voice_greeted_day";
 let greetedDay="";
 try{greetedDay=localStorage.getItem(greetedDayKey)||"";}catch{}
@@ -35,12 +35,16 @@ async function api(path,method="GET",body){
  if(!response.ok)throw new Error(data.error||"暂时连接失败");
  return data;
 }
+function openHomeChat(forCare){
+ careVoiceMode=forCare;
+ $("chatPanel").hidden=false;
+ $("chatToggle").setAttribute("aria-expanded","true");
+ $("careVoiceGuide").hidden=!forCare;
+ $("chatPanel").scrollIntoView({block:"start"});
+}
+
 async function init(){
- if(careVoiceMode){
-  $("careVoiceGuide").hidden=false;
-  $("chatTask").click();
-  $("chatPanel").scrollIntoView();
- }
+ if(careVoiceMode)openHomeChat(true);
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const invite=linkOptions.get("family");
@@ -68,6 +72,10 @@ function showPrivate(){
  role="member";
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
+ const trends=$("homeCareTrends");
+ trends.src="./care.html?home=1";
+ trends.hidden=false;
+ $("familyTrendAccess").hidden=true;
  dashboard.enableFamily();
  refresh();
  refreshArchive();
@@ -277,7 +285,7 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
  ctx.peer.close();el.audio.srcObject=null;el.audio.pause();
  audioContext?.suspend().catch(()=>{});
  el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;
- $("dailyChat").textContent="聊聊今天";
+ $("dailyChat").textContent="和小棉袄聊天";
  $("familyVoiceIdentity").hidden=true;
  status(message,bad);
  meditation.setChatBusy(false);
@@ -511,4 +519,24 @@ el.start.addEventListener("click",async () => {
 });
 el.stop.addEventListener("click",()=>stopVoice());
 window.addEventListener("pagehide",()=>stopVoice("已结束。"));
+$("chatToggle").addEventListener("click",()=>{
+ if($("chatPanel").hidden){openHomeChat(false);return;}
+ if(active)stopVoice();
+ $("chatPanel").hidden=true;
+ $("chatToggle").setAttribute("aria-expanded","false");
+});
+document.querySelector('a[href="?careVoice=1"]').addEventListener("click",event=>{
+ event.preventDefault();
+ if(active)stopVoice();
+ openHomeChat(true);
+});
+$("otherRoutines").addEventListener("toggle",()=>{
+ if($("otherRoutines").open)dashboard.render();
+});
+window.addEventListener("message",event=>{
+ const trends=$("homeCareTrends");
+ if(event.origin!==location.origin||event.source!==trends.contentWindow)return;
+ const height=event.data?.mamaCareChartHeight;
+ if(Number.isFinite(height)&&height>0&&height<=600)trends.style.height=Math.ceil(height)+"px";
+});
 const initialSession=init();

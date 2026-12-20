@@ -28,6 +28,17 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 #chart{overflow-x:auto}#drafts button{margin-bottom:8px;overflow-wrap:anywhere}svg{display:block;width:100%;min-width:560px}#stats{font-size:16px;line-height:1.9}
 #queue button{margin-top:6px;text-align:left}#review{border:2px solid #a13359}
 @media(max-width:480px){section,form,article{padding:13px}input,select{font-size:16px}main{padding:14px 10px}.grid{gap:6px}}
+body.home {background:transparent}
+body.home main {padding:0}
+body.home main > :not(#report),body.home #report .row,body.home #report .screen,body.home #report > .hint:not(.home-legend),body.home #list{display:none!important}
+body.home #report{margin:0;padding:0;border:0;background:transparent}
+body.home svg{min-width:0}
+body.home .metric-grid{margin:2px 0 5px}
+body.home .metric{padding:5px 7px}
+body.home .metric small{font-size:12px}
+body.home .metric strong{font-size:15px}
+body.home .home-legend{font-size:12px;margin:3px 0}
+body.home #chart:has(svg){min-height:95px}
 @media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button{display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}#stats{font-size:11pt}@page{margin:14mm}}
 </style>
 <main>
@@ -74,7 +85,7 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 <div class="grid screen"><label>截至日期<input type="date" id="end"></label><label>查看范围<select id="days"><option value="1">当日</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option></select></label></div>
 <p id="range" class="hint"></p><div id="stats"></div>
 <div class="screen hint" id="scrollTip" hidden>左右滑动查看完整图表，选择「当日」可放大当天变化。</div><div id="chart"></div>
-<p class="hint"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 已服　× 未服</b><br>血压 mmHg · 脉搏 次/分 · 空白时段无记录</p>
+<p class="hint home-legend"><b class="bp">● 高压</b>　<b class="low">■ 低压</b>　<b class="med">◆ 已服　× 未服</b><br>血压 mmHg · 脉搏 次/分 · 空白时段无记录</p>
 <div class="grid screen"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 <p class="hint">家庭自报，仅供就诊参考。标有“记录时间”的旧条目可能与实际时间不同。待核对照片未计入。</p>
 <div id="list"></div>
@@ -83,6 +94,12 @@ small,.hint,header{font-size:15px;color:#715c65}.hint{margin:8px 0}header,.row{d
 </main>
 <script>
 const $=id=>document.getElementById(id), form=$('entry'), fields=form.elements;
+const home=location.search==='?home=1';
+document.body.classList.toggle('home',home);
+if(home&&parent!==window){
+ const chartRoot=document.querySelector('main');
+ new ResizeObserver(()=>parent.postMessage({mamaCareChartHeight:chartRoot.getBoundingClientRect().height},location.origin)).observe(chartRoot);
+}
 const local=location.protocol==='file:',demo=local&&location.hash==='#demo',uid=()=>'care-'+crypto.randomUUID();
 const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
 const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
@@ -267,7 +284,7 @@ function draw(start,end){
  const values=bp.flatMap(x=>[+x.sys,+x.dia]);
  const lo=Math.max(0,Math.floor((Math.min(70,...values)-10)/20)*20),hi=Math.ceil((Math.max(130,...values)+10)/20)*20;
  const X=r=>50+640*(instant(r)-start)/(end-start),Y=v=>195-165*(v-lo)/(hi-lo);
- let svg='<svg viewBox="0 0 730 270" role="img" aria-label="按实际时间显示血压及服药记录" font-size="16" fill="#69545d">';
+ let svg='<svg viewBox="0 0 730 270" role="img" aria-label="按实际时间显示血压及服药记录" font-size="'+(home?23:16)+'" fill="#69545d">';
  for(let v=lo;v<=hi;v+=(hi-lo>180?40:20))svg+='<text x="6" y="'+(Y(v)+5)+'">'+v+'</text><path stroke="#eadfe3" d="M50 '+Y(v)+'h640"/>';
  const days=(end-start)/86400000,steps=days===7?7:6;
  for(let i=0;i<(days===1?6:steps);i++){
@@ -278,7 +295,7 @@ function draw(start,end){
  for(const [k,color] of [['sys','#ac3159'],['dia','#166b71']]){
   bp.forEach((x,i)=>{
    const prev=bp[i-1],a=X(x),b=Y(x[k]);
-   if(prev&&instant(x)-instant(prev)<86400000)svg+='<path fill="none" stroke="'+color+'" stroke-width="2" d="M'+X(prev)+' '+Y(prev[k])+'L'+a+' '+b+'"/>';
+   if(prev&&instant(x)-instant(prev)<=86400000)svg+='<path fill="none" stroke="'+color+'" stroke-width="2" d="M'+X(prev)+' '+Y(prev[k])+'L'+a+' '+b+'"/>';
    svg+='<g fill="'+color+'"><title>'+beijing(instant(x))+' '+Number(x[k])+'</title>'+(k==='sys'?'<circle cx="'+a+'" cy="'+b+'" r="5"/>':'<rect x="'+(a-4)+'" y="'+(b-4)+'" width="8" height="8"/>')+'</g>';
   });
  }
@@ -319,14 +336,16 @@ run(async()=>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
  await reload();
- if(!local){
+ if(!local&&!home){
   const stored=sessionStorage.getItem('mama-voice-care-draft');
   if(stored){
    sessionStorage.removeItem('mama-voice-care-draft');
    const draft=JSON.parse(stored);
    edit(draft.type,draft);
    for(const field of ['date','time'])if(!draft[field])fields[field].value='';
-  }
+  }else if(location.hash==='#bp')edit('bp');
+  else if(location.hash==='#med')edit('med');
+  else if(location.hash==='#photo')$('pick').focus();
  }
 });
 function demoRecords(){

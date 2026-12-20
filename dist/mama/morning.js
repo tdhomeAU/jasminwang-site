@@ -16,6 +16,7 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   const card = document.getElementById("morning");
   const audio = document.getElementById("morningAudio");
   const button = document.getElementById("morningPlay");
+  const alternative = document.getElementById("morningAlternative");
   const status = document.getElementById("morningStatus");
   const tone = document.getElementById("morningTone");
   const progress = document.getElementById("morningProgress");
@@ -25,7 +26,10 @@ export function setupMorningMeditation({onCheckIn} = {}) {
   const checkInKey = "mama_morning_checked_in";
   const linkOptions = new URLSearchParams(location.hash.slice(1));
   const familyKey = linkOptions.get("listen");
-  let loading = false, familyUnavailable = false, objectUrl = "";
+  const recording = "./family-recording.bin";
+  const cacheName = "mama-family-audio-v1";
+  let familySelected = Boolean(familyKey);
+  let loading = false, familyUnavailable = false, objectUrl = "", familyRequest = null;
   let chatBusy = false, failure = "", checkInSaved = true, playback = null;
   let cloud = {day: "", entries: {}};
   const finished = {}, checkedIn = {};
@@ -65,9 +69,13 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     const resuming = playback?.day === day && playback?.slot === slot && audio.currentTime > 0 && !audio.ended;
     card.dataset.playing = String(playing);
     tone.disabled = playing;
+    alternative.hidden = !familyKey;
+    alternative.disabled = !audio.paused || chatBusy;
+    alternative.textContent = familySelected ? "改用普通版" : "切换回家庭版";
     button.disabled = !playing && (checked || (!done && (loading || chatBusy || !slot)));
     button.textContent = playing ? "暂停冥想" : checked ? "✓ "+label+"已打卡" :
-      done ? label+"打卡" : familyUnavailable && slot ? "重新载入家庭版" :
+      done ? label+"打卡" : loading ? "正在加载家庭版…" : familyUnavailable && slot ? "重试加载家庭版" :
+      familySelected && !objectUrl && slot ? "听家庭版冥想" :
       resuming ? "继续听" : label ? "听"+label+"的冥想" : complete ? "✓ 今天已打卡两次" : "听今天的冥想";
 
     let message = schedule;
@@ -78,7 +86,7 @@ export function setupMorningMeditation({onCheckIn} = {}) {
       else message = "已记下"+label+"的打卡。"+schedule;
     }
     else if (done) message = label+"这次听完啦，点一下就能打卡。";
-    else if (loading) message = "正在准备家庭版音频…";
+    else if (loading) message = "首次加载家庭录音可能需要一点时间。也可以改用普通版。";
     else if (failure) message = failure;
     else if (chatBusy) message = "结束聊天后可以听。";
     if (status.textContent !== message) status.textContent = message;
@@ -103,32 +111,81 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     failure = "";
     familyUnavailable = false;
     loading = true;
+    const controller = new AbortController();
+    familyRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 18000);
     render();
     try {
       if (!/^[0-9a-f]{64}$/i.test(familyKey)) throw new Error("Invalid family link");
       const bytes = Uint8Array.from(familyKey.match(/../g), hex => parseInt(hex, 16));
       const decryptKey = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["decrypt"]);
-      const response = await fetch("./family-recording.bin", {referrerPolicy: "no-referrer"});
-      if (!response.ok) throw new Error("Family recording unavailable");
-      const data = new Uint8Array(await response.arrayBuffer());
-      const track = await crypto.subtle.decrypt(
-        {name: "AES-GCM", iv: data.slice(0, 12)}, decryptKey, data.slice(12)
-      );
+      let cache;
+      try { cache = await globalThis.caches?.open(cacheName); } catch {}
+      const decrypt = async response => {
+        const data = new Uint8Array(await response.arrayBuffer());
+        return crypto.subtle.decrypt(
+          {name: "AES-GCM", iv: data.slice(0, 12)}, decryptKey, data.slice(12)
+        );
+      };
+      let track;
+      const saved = await cache?.match(recording).catch(() => undefined);
+      if (saved) {
+        try { track = await decrypt(saved); }
+        catch { await cache.delete(recording).catch(() => {}); }
+      }
+      if (!track) {
+        const response = await fetch(recording, {referrerPolicy: "no-referrer", signal: controller.signal});
+        if (!response.ok) throw new Error("Family recording unavailable");
+        const encryptedCopy = cache ? response.clone() : null;
+        track = await decrypt(response);
+        if (encryptedCopy) cache.put(recording, encryptedCopy).catch(() => {});
+      }
+      if (familyRequest !== controller || !familySelected) return;
+      if (controller.signal.aborted) throw new Error("Family recording timed out");
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = URL.createObjectURL(new Blob([track], {type: "audio/mpeg"}));
       audio.src = objectUrl;
+      failure = "家庭版已就绪，点上面的按钮播放。";
     } catch {
+      if (familyRequest !== controller) return;
       familyUnavailable = true;
-      failure = "家庭版没有载入。请检查网络，并使用家人发来的完整链接。";
+      failure = controller.signal.aborted
+        ? "这次加载超时。可以重试，或改用普通版。"
+        : "家庭版未能加载。可以重试，或改用普通版。";
     } finally {
-      loading = false;
-      render();
+      clearTimeout(timeout);
+      if (familyRequest === controller) {
+        familyRequest = null;
+        loading = false;
+        render();
+      }
     }
   }
 
   tone.addEventListener("change", selectPublicTrack);
-  if (familyKey) loadFamilyTrack();
+  alternative.addEventListener("click", () => {
+    audio.pause();
+    familySelected = !familySelected;
+    if (familyRequest) {
+      familyRequest.abort();
+      familyRequest = null;
+    }
+    loading = false;
+    failure = "";
+    familyUnavailable = false;
+    playback = null;
+    document.getElementById("morningToneOption").hidden = familySelected;
+    document.getElementById("morningLength").textContent = familySelected ? "7 分 20 秒" : "5 分钟";
+    if (familySelected) {
+      if (objectUrl) audio.src = objectUrl;
+      else audio.removeAttribute("src");
+    } else {
+      audio.src = "./morning-" + (tone.checked ? "theta" : "silva") + ".mp3";
+    }
+    render();
+  });
   if (linkOptions.get("section") === "morning") {
+    document.getElementById("otherRoutines").open = true;
     requestAnimationFrame(() => card.scrollIntoView({block: "start"}));
   }
   button.addEventListener("click", async () => {
@@ -147,7 +204,7 @@ export function setupMorningMeditation({onCheckIn} = {}) {
       render();
       return;
     }
-    if (familyUnavailable) { await loadFamilyTrack(); return; }
+    if (familySelected && (familyUnavailable || !objectUrl)) { await loadFamilyTrack(); return; }
     failure = "";
     if (!audio.paused) audio.pause();
     else if (!chatBusy && slot && !isChecked(day,slot)) {
@@ -168,7 +225,7 @@ export function setupMorningMeditation({onCheckIn} = {}) {
     render();
   });
   audio.addEventListener("error", () => {
-    if (familyKey) familyUnavailable = true;
+    if (familySelected) familyUnavailable = true;
     failure = "音频加载失败，请检查网络后再试。";
     render();
   });

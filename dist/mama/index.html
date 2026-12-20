@@ -27,6 +27,16 @@
  button:disabled{opacity:.45;cursor:not-allowed}.wide{width:100%}
  input,textarea{font:inherit;font-size:18px;line-height:1.5;border-radius:12px;padding:12px;width:100%;border:1px solid #b8d0c0;background:white}
  label{display:block;margin:12px 0 6px;font-weight:600}
+ .home-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .home-action{display:grid;place-items:center;text-align:center;min-height:48px;padding:8px;border-radius:14px;background:#fae8ed;color:#81394f;text-decoration:none;font-size:17px;font-weight:700}
+ .home-action.important{background:#a63c60;color:white}
+ .home-action:focus-visible,summary:focus-visible{outline:3px solid #d17796;outline-offset:3px}
+ .home-trends-title{margin-top:20px}
+ #homeCareTrends{width:100%;height:260px;border:0;display:block}
+ .all-records{margin-top:8px}
+ .other-routines{margin-top:14px;padding:12px 15px;border:1px solid #f4dce3;border-radius:18px;background:#fffdfd}
+ .other-routines>summary{cursor:pointer;font-weight:700;padding:5px}
+ #morningAlternative{margin-top:8px}
  .mic{width:174px;height:174px;border-radius:50%;background:linear-gradient(145deg,#df7896,#b9476d);color:white;display:block;margin:18px auto;font-size:24px;border:8px solid #ffe2eb;box-shadow:0 11px 30px #b958783b}
  .mic[aria-busy=true]{background:#bd7890;border-color:#ffedf2}
  #status{text-align:center;font-size:18px;min-height:28px;margin:0}
@@ -52,69 +62,22 @@
     </time>
    </div>
   </header>
-  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
-   <h2 id="dailyTitle">今天的清单</h2>
-   <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
-    <button id="meditationTask" class="task" type="button" role="tab" aria-controls="morning" aria-selected="true"><span class="task-title">冥想</span><span id="dailyMeditation">0 / 2 次</span></button>
-    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="false" tabindex="-1"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
-    <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
-    <button id="chatTask" class="task" type="button" role="tab" aria-controls="chatPanel" aria-selected="false" tabindex="-1"><span class="task-title">聊天</span><span id="dailyChat">聊聊今天</span></button>
+  <section class="panel" aria-labelledby="careHomeTitle">
+   <h2 id="careHomeTitle">血压与用药</h2>
+   <div class="home-actions">
+    <a class="home-action important" href="./care.html#bp">记血压</a>
+    <a class="home-action important" href="./care.html#med">记用药</a>
+    <a class="home-action" href="./care.html#photo">拍照记录</a>
+    <a class="home-action" href="?careVoice=1">语音记录</a>
    </div>
-   <a href="./care.html" style="display:block;text-align:center;background:#a63c60;color:white;border-radius:16px;margin-top:14px;padding:15px;text-decoration:none;font-size:19px;font-weight:bold">血压与用药 · 手动录入或拍照</a>
+   <h3 class="home-trends-title">最近一周趋势</h3>
+   <p class="fine" id="familyTrendAccess">打开家庭专属链接后，这里会显示血压和服药趋势。</p>
+   <iframe id="homeCareTrends" title="最近一周血压及用药趋势" hidden></iframe>
+   <a class="home-action all-records" href="./care.html">查看全部记录与导出</a>
    <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
-  <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
-   <div class="morning-cover" aria-hidden="true">
-    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
-    <div class="morning-water"></div>
-   </div>
-   <div class="morning-details">
-    <div class="morning-heading">
-     <h2 id="morningTitle">海边的早晨</h2>
-     <span id="morningLength">5 分钟</span>
-    </div>
-    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
-    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
-    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
-    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
-    <p id="morningStatus" class="fine" role="status"></p>
-    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
-    <div id="morningCelebration" class="morning-celebration" hidden>
-     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
-     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
-    </div>
-    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
-    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
-   </div>
-  </section>
-  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask" hidden>
-   <h2>今天喝了多少水？</h2>
-   <p class="tally"><strong id="waterTotal">还没记录</strong><span>家庭参考目标 · 2 升</span></p>
-   <progress id="waterProgress" max="2000" value="0" aria-label="已记录水量与家庭参考目标"></progress>
-   <p class="fine">如果医生给了饮水量或限水要求，按医生说的来。</p>
-   <form id="waterForm" class="entry-form">
-    <label for="waterAmount">这次喝了多少毫升？</label>
-    <div class="entry-row">
-     <input type="number" id="waterAmount" inputmode="numeric" min="1" max="5000" step="1" required>
-     <button class="primary" type="submit">记下这杯</button>
-    </div>
-   </form>
-   <p id="waterStatus" class="entry-status" role="status"></p>
-  </section>
-  <section id="medicationPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="medicationTask" hidden>
-   <h2>记下这次服药</h2>
-   <p class="muted">照医生的安排服药，按实际情况记录。</p>
-   <p class="muted" id="medicationAccess">用家人发给你的专属链接打开后，可以记服药。</p>
-   <form id="medicationForm" class="entry-form" hidden>
-    <label for="medicationState">这次的情况</label>
-    <select id="medicationState"><option value="medication_taken">已服药</option><option value="medication_missed">没服药</option></select>
-    <label for="medicationDetails">药名或备注（选填）</label>
-    <textarea id="medicationDetails" rows="2" maxlength="800"></textarea>
-    <button class="primary wide" type="submit">确认记录</button>
-   </form>
-   <p id="medicationStatus" class="entry-status" role="status"></p>
-  </section>
-  <div id="chatPanel" role="tabpanel" aria-labelledby="chatTask" hidden>
+  <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
+  <div id="chatPanel" aria-label="语音聊天" hidden>
    <section id="careVoiceGuide" class="panel" hidden>
     <h2>语音记血压和用药</h2>
     <p class="muted">可以说“刚刚量血压，高压 136，低压 82”，或者“今天早上 8 点吃了某药 5 毫克”。小棉袄先把听到的内容写出来，核对后说“确认记录”即可。</p>
@@ -171,6 +134,68 @@
    <button id="logout" class="secondary" type="button">退出家庭模式</button>
   </div>
   </div>
+  <details id="otherRoutines" class="other-routines">
+   <summary>其他日常</summary>
+  <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
+   <h2 id="dailyTitle">今天的清单</h2>
+   <div class="task-list" role="tablist" aria-labelledby="dailyTitle">
+    <button id="meditationTask" class="task" type="button" role="tab" aria-controls="morning" aria-selected="true"><span class="task-title">冥想</span><span id="dailyMeditation">0 / 2 次</span></button>
+    <button id="waterTask" class="task" type="button" role="tab" aria-controls="waterPanel" aria-selected="false" tabindex="-1"><span class="task-title">喝水</span><span id="dailyWater">待记录</span></button>
+    <button id="medicationTask" class="task" type="button" role="tab" aria-controls="medicationPanel" aria-selected="false" tabindex="-1"><span class="task-title">服药</span><span id="dailyMedication">待记录</span></button>
+   </div>
+  </section>
+  <section id="morning" class="panel morning" role="tabpanel" aria-labelledby="meditationTask">
+   <div class="morning-cover" aria-hidden="true">
+    <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
+    <div class="morning-water"></div>
+   </div>
+   <div class="morning-details">
+    <div class="morning-heading">
+     <h2 id="morningTitle">海边的早晨</h2>
+     <span id="morningLength">5 分钟</span>
+    </div>
+    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
+    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
+    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+    <button id="morningAlternative" class="secondary wide" type="button" hidden>听普通版</button>
+    <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
+    <p id="morningStatus" class="fine" role="status"></p>
+    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
+    <div id="morningCelebration" class="morning-celebration" hidden>
+     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
+     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
+    </div>
+    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
+   </div>
+  </section>
+  <section id="waterPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="waterTask" hidden>
+   <h2>今天喝了多少水？</h2>
+   <p class="tally"><strong id="waterTotal">还没记录</strong><span>家庭参考目标 · 2 升</span></p>
+   <progress id="waterProgress" max="2000" value="0" aria-label="已记录水量与家庭参考目标"></progress>
+   <p class="fine">如果医生给了饮水量或限水要求，按医生说的来。</p>
+   <form id="waterForm" class="entry-form">
+    <label for="waterAmount">这次喝了多少毫升？</label>
+    <div class="entry-row">
+     <input type="number" id="waterAmount" inputmode="numeric" min="1" max="5000" step="1" required>
+     <button class="primary" type="submit">记下这杯</button>
+    </div>
+   </form>
+   <p id="waterStatus" class="entry-status" role="status"></p>
+  </section>
+  <section id="medicationPanel" class="panel entry-panel" role="tabpanel" aria-labelledby="medicationTask" hidden>
+   <h2>记下这次服药</h2>
+   <p class="muted">照医生的安排服药，按实际情况记录。</p>
+   <p class="muted" id="medicationAccess">用家人发给你的专属链接打开后，可以记服药。</p>
+   <form id="medicationForm" class="entry-form" hidden>
+    <label for="medicationState">这次的情况</label>
+    <select id="medicationState"><option value="medication_taken">已服药</option><option value="medication_missed">没服药</option></select>
+    <label for="medicationDetails">药名或备注（选填）</label>
+    <textarea id="medicationDetails" rows="2" maxlength="800"></textarea>
+    <button class="primary wide" type="submit">确认记录</button>
+   </form>
+   <p id="medicationStatus" class="entry-status" role="status"></p>
+  </section>
   <section id="trendsPanel" class="panel" aria-labelledby="trendsTitle">
    <div class="trend-heading">
     <h2 id="trendsTitle">妈妈的点滴</h2>
@@ -194,8 +219,9 @@
    <p id="trendStatus" class="fine" role="status" hidden></p>
    <div id="trendCharts" class="trend-grid" aria-live="polite"></div>
   </section>
+  </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-care-voice"></script>
+ <script type="module" src="./app.js?v=20261220-home-care"></script>
 </body>
 </html>
