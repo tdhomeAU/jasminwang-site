@@ -13,6 +13,8 @@ const familyPreviewInviteHashes=[
  enc.encode("95b5617ad249b33ac2b7fa761ca7a7e68efd6e387544ec674f83925dbd2de92d"),
  enc.encode("49207384189074599232237781ec1c5b9045ea750ac435124574ca0a080d6010"),
 ];
+const familyConnectHash=enc.encode("87277a07e4f625a04c6e2ef92eae767742a451841fe457ac9021e57829e9f2c7");
+const familyConnectExpires=Date.parse("2026-12-27T15:28:22.081Z");
 const b64url=(s)=>btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function sign(data,secret){
  const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
@@ -52,6 +54,24 @@ async function getBody(request,max=4000){
  if(raw.length>max)throw new Error("内容过长");
  return JSON.parse(raw);
 }
+
+async function connectFamily(request,env){
+ const url=new URL(request.url);
+ const headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer",
+  "X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff"};
+ const fail=(message,status)=>new Response(message,{status,headers:{...headers,"Content-Type":"text/plain; charset=utf-8"}});
+ if(url.protocol!=="https:"||url.hostname!==familyPreviewHost)return fail("请使用小棉袄的家庭链接。",403);
+ if(!sessionReady(env))return fail("家庭记录暂时连不上，请稍后再打开这条链接。",503);
+ if(await identity(request,env)==="member")return new Response(null,{status:303,headers:{...headers,Location:"/mama/"}});
+ const code=url.searchParams.get("code")||"";
+ if(!/^[A-Za-z0-9_-]{43}$/.test(code)||Date.now()>familyConnectExpires)
+  return fail("这条家庭链接已失效，或没有复制完整。",401);
+ const hash=Array.from(await digest(code),byte=>byte.toString(16).padStart(2,"0")).join("");
+ if(!byteEqual(enc.encode(hash),familyConnectHash))return fail("这条家庭链接已失效，或没有复制完整。",401);
+ const session=await issueSession(env,"member");
+ return new Response(null,{status:303,headers:{...headers,Location:"/mama/","Set-Cookie":session.headers.get("Set-Cookie")}});
+}
+
 async function recordAuth({request,env},method){
  if(method==="GET"){
   const role=await identity(request,env);
@@ -369,6 +389,7 @@ export async function onRequest(context){
  const {request,env}=context,method=request.method,path=new URL(request.url).pathname.slice("/api/mama/".length);
  if(!sameOrigin(request))return json({error:"请求来源不允许"},403);
  if(path==="auth")return recordAuth(context,method);
+ if(path==="connect"&&method==="GET")return connectFamily(request,env);
  if(!["GET","POST","DELETE"].includes(method))return json({error:"不支持此请求"},405);
  const role=await identity(request,env);
  if(!role)return json({error:"请先进入家庭聊天"},401);
