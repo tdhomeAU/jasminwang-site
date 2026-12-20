@@ -59,30 +59,31 @@ function openHomeChat(forCare){
 }
 
 async function init(){
- $("familyGateMessage").textContent="正在打开记录页…";
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const connection=linkOptions.get("connect");
  const invite=connection||linkOptions.get("family");
  const action=connection?"family_connect":"family_link";
+ if(!careVoiceMode)showPublicRecords();
+ if(invite===null&&!careVoiceMode)return;
  try{
   const session=await api("auth");
   if(session.authenticated&&session.role==="member"){
    if(invite!==null)removeFamilyFragment(linkOptions);
-   showPrivate();
+   if(careVoiceMode)showPrivate();
    return;
   }
   if(invite===null){showPublicRecords();return;}
   await api("auth","POST",{action,invite});
   const verified=await api("auth");
   if(!verified.authenticated||verified.role!=="member"){
-   showPublicRecords("暂未连上家庭记录。这里填的内容只存在本机。");
+   if(careVoiceMode)showPublicRecords();
    return;
   }
   removeFamilyFragment(linkOptions);
-  showPrivate();
- }catch(error){
-  showPublicRecords(invite?"暂未连上家庭记录。这里填的内容只存在本机。":undefined);
+  if(careVoiceMode)showPrivate();
+ }catch{
+  if(careVoiceMode)showPublicRecords();
  }
 }
 
@@ -92,7 +93,7 @@ function removeFamilyFragment(options){
  const remaining=options.toString();
  history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
 }
-function showPublicRecords(message){
+function showPublicRecords(){
  role=null;
  $("familyGate").hidden=true;
  $("familyApp").hidden=false;
@@ -101,9 +102,9 @@ function showPublicRecords(message){
  $("careHomeTitle").textContent="小棉袄 · 血压与用药";
  const hint=$("publicRecordsHint");
  hint.hidden=false;
- hint.textContent=message||"这里填写的记录仅存在本机，可在下方导出。";
+ hint.textContent="血压和用药记录会同步到这个首页。";
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=device&v=public-device-records";
+ trends.src="./care.html?home=1&mode=shared&v=shared-home-records";
  trends.hidden=false;
 }
 
@@ -121,7 +122,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=public-device-records";
+ trends.src="./care.html?home=1&layout=inline&v=shared-home-records";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);

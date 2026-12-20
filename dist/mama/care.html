@@ -165,6 +165,7 @@ const $=id=>document.getElementById(id), form=$('entry'), fields=form.elements;
 const params=new URLSearchParams(location.search);
 const home=params.get('home')==='1'&&parent!==window;
 const deviceMode=params.get('mode')==='device';
+const shared=params.get('mode')==='shared';
 document.body.classList.toggle('home',home);
 function tellHome(type,data){
  if(home)parent.postMessage({type,data},location.origin);
@@ -190,7 +191,8 @@ const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
- const res=await fetch('/api/mama/care'+query,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body),cache:'no-store'});
+ const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
+ const res=await fetch(endpoint+query,{method,credentials:shared?'omit':'same-origin',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body),cache:'no-store'});
  const data=await res.json().catch(()=>null);
  if(!res.ok||!data)throw Error(data?.error||'服务暂时不可用，请从家庭专属链接进入。');
  return data;
@@ -210,7 +212,7 @@ async function run(fn){
 function bind(id,fn){$(id).onclick=()=>run(fn)}
 function normalize(r){
  const c=r.content,t=beijing(Date.parse(r.created_at));
- return {id:r.id,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
+ return {id:r.id,webEntry:c.source==='public_manual',...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
 }
 async function reload(){
  $('report').querySelector('#csv').disabled=true;
@@ -282,7 +284,8 @@ form.onsubmit=e=>{
   if(kind==='bp'&&+x.sys<=+x.dia)throw Error('请核对高压和低压的顺序');
   if(kind==='med'&&!x.drug)throw Error('请填写药名');
   if(kind==='med')x.state='已服';
-  if(voiceDraft)x.voice=voiceDraft;
+  if(shared)delete x.photo;
+  if(voiceDraft&&!shared)x.voice=voiceDraft;
   let saved;
   if(local){
    const duplicate=(await cache('getAll')).some(y=>y.type===x.type&&instant(y)===instant(x)&&entryValues(y)===entryValues(x));
@@ -619,10 +622,12 @@ function draw(start,end){
   const row=el('tr',''),cell=el('td','');
   const bp=x.type==='bp',label=bp?'血压':x.state==='未服'?'未服':'用药';
   const text=bp?describe(x):[x.drug,x.dose].filter(Boolean).join(' ')||describe(x);
-  const value=x.legacy||x.sample?el('span',''):el('button','','record-edit');
-  if(!x.legacy&&!x.sample)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
+  const editable=!shared&&!x.legacy&&!x.sample;
+  const value=editable?el('button','','record-edit'):el('span','');
+  if(editable)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
   value.append(el('span',label,bp?'kind':'kind kind-med'),document.createTextNode(text));
   cell.append(value);
+  if(x.webEntry)cell.append(el('small',' · 网页录入'));
   if(x===peak)cell.append(el('small',' 当天最高','peak-label'));
   if(x.legacy&&x.note)cell.append(el('div',x.note,'hint'));
   row.append(el('td',x.time+(x.legacy?'*':'')),cell);
@@ -646,7 +651,8 @@ bind('refresh',reload);
 $('reportDate').value=$('reportDate').max=beijing().slice(0,10);
 $('reportDate').onchange=()=>{if(!$('reportDate').value)$('reportDate').value=beijing().slice(0,10);return run(reload)};
 $('back').hidden=local;
-$('voiceRecord').hidden=local&&!demo;
+$('voiceRecord').hidden=shared||(local&&!demo);
+$('pick').hidden=shared;
 if(demo)$('voiceRecord').onclick=()=>msg('家庭版可在这里直接录一条语音。');
 $('mode').textContent=demo?'效果预览 · 下方为虚构示例，可切换日期范围。':local?'本机版 · 仅保存在当前浏览器，不同步。清理浏览器会丢失记录，请定期导出。':'家庭测试版 · 仅用虚构资料。记录由家庭成员共享，暂不上传真实病历。';
 run(async()=>{
@@ -657,7 +663,7 @@ run(async()=>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
  await reload();
- if(!local){
+ if(!local&&!shared){
   const {setUpCareRecorder}=await import('./care-recorder.js?v=2');
   setUpCareRecorder($('voiceRecord'),{
    onAudio:uploadVoice,onStatus:msg,onError:msg,

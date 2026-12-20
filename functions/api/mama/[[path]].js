@@ -399,6 +399,7 @@ export async function onRequest(context){
  const {request,env}=context,method=request.method,path=new URL(request.url).pathname.slice("/api/mama/".length);
  if(!sameOrigin(request))return json({error:"请求来源不允许"},403);
  if(path==="auth")return recordAuth(context,method);
+ if(path==="shared-records")return publicCare(context,method).catch(()=>json({error:"暂时连不上记录，请稍后再试"},503));
  if(path==="connect"&&method==="GET")return connectFamily(request,env);
  if(!["GET","POST","DELETE"].includes(method))return json({error:"不支持此请求"},405);
  const role=await identity(request,env);
@@ -442,6 +443,69 @@ async function photoDrafts(db,id,drafts){
  for(const row of results)done.add(row.id);
  return {drafts,done:[...done]};
 }
+
+async function readCareRows(db,end,days){
+ const until=Date.parse(end+"T00:00:00+08:00")+86400000;
+ if(!Number.isFinite(until)||new Date(until-86400000+28800000).toISOString().slice(0,10)!==end)return null;
+ const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed') AND created_at>=? AND created_at<? ORDER BY created_at")
+  .bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
+ return rows.results.map(row=>({...row,content:JSON.parse(row.content)}));
+}
+
+function publicCareRecord(row){
+ const {entry,systolic,diastolic,source}=row.content;
+ const fields=entry
+  ?entry.type==="bp"
+   ?{type:"bp",date:entry.date,time:entry.time,sys:entry.sys,dia:entry.dia}
+   :{type:"med",date:entry.date,time:entry.time,drug:entry.drug,dose:entry.dose,state:entry.state}
+  :null;
+ // Never publish original notes, source photos, voice material or record identifiers.
+ const content=fields?{entry:fields}:{systolic,diastolic};
+ if(source==="public_manual")content.source="public_manual";
+ return {kind:row.kind,created_at:row.created_at,content};
+}
+
+async function takePublicCareWriteSlot(db,request,secret){
+ const stamp=new Date(Date.now()+28800000).toISOString();
+ const day=stamp.slice(0,10),hour=stamp.slice(0,13);
+ const peer=request.headers.get("CF-Connecting-IP")||"unknown";
+ const device=Array.from(await digest(secret+"|mama-public-write|"+peer),
+  byte=>byte.toString(16).padStart(2,"0")).join("");
+ await db.prepare("CREATE TABLE IF NOT EXISTS mama_public_write_limits (bucket TEXT PRIMARY KEY, day TEXT NOT NULL, n INTEGER NOT NULL)").run();
+ await db.prepare("DELETE FROM mama_public_write_limits WHERE day<?").bind(day).run();
+ const reserve=(key,cap)=>db.prepare("INSERT INTO mama_public_write_limits(bucket,day,n) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET n=n+1 WHERE n<? RETURNING n")
+  .bind(key,day,cap).first();
+ if(!await reserve("hour:"+hour+":"+device,20))return false;
+ return Boolean(await reserve("day:"+day,160));
+}
+
+async function publicCare({request,env},method){
+ const url=new URL(request.url);
+ if(url.hostname!==familyPreviewHost||url.protocol!=="https:")return json({error:"请打开小棉袄首页"},403);
+ if(!sessionReady(env))return json({error:"记录暂时连不上"},503);
+ const db=env.MAMA_DB;
+ const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
+ const bad=()=>json({error:"请核对时间和记录内容"},400);
+ if(method==="GET"){
+  const end=url.searchParams.get("end")||today;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(end)||end>today)return bad();
+  const records=await readCareRows(db,end,7);
+  return records?json({records:records.map(publicCareRecord),vision:false,photos:[]}):bad();
+ }
+ if(method!=="POST")return json({error:"首页可以添加记录"},405);
+ const b=await getBody(request,1500).catch(()=>null);
+ if(!b||b.confirmed!==true||b.replace||!/^care-[a-f0-9-]{36}$/.test(b.id))return bad();
+ const x=b.entry;
+ if(!x||!["bp","med"].includes(x.type))return bad();
+ const allowed=x.type==="bp"?["type","date","time","sys","dia"]:["type","date","time","drug","dose","state"];
+ if(Object.keys(x).some(key=>!allowed.includes(key))||Object.values(x).some(value=>typeof value!=="string"||value.length>100))return bad();
+ if(await db.prepare("SELECT id FROM mama_health_records WHERE id=? AND json_extract(content,'$.source')='public_manual'").bind(b.id).first())
+  return json({ok:true,duplicate:true});
+ if(!await takePublicCareWriteSlot(db,request,env.MAMA_SESSION_SECRET))return json({error:"记录太频繁，请稍后再试"},429);
+ const result=await saveCareEntry(db,b.id,x,false,"public_manual");
+ return result?json(result):bad();
+}
+
 async function care({request,env},method,role){
  const db=env.MAMA_DB, url=new URL(request.url);
  if(role!=="member"||url.hostname!==familyPreviewHost||url.protocol!=="https:")return json({error:"请从家庭专属测试链接进入"},403);
@@ -459,10 +523,10 @@ async function care({request,env},method,role){
   }
   const end=url.searchParams.get("end")||today.slice(0,10),days=Number(url.searchParams.get("days")||7);
   if(!/^\d{4}-\d\d-\d\d$/.test(end)||![1,7,30,90].includes(days))return bad();
-  const until=Date.parse(end+"T00:00:00+08:00")+86400000;
-  const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed') AND created_at>=? AND created_at<? ORDER BY created_at").bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
+  const records=await readCareRows(db,end,days);
+  if(!records)return bad();
   const photos=await db.prepare("SELECT id,stamp FROM mama_photos ORDER BY stamp DESC").all();
-  return json({vision,photos:photos.results,records:rows.results.map(r=>({...r,content:JSON.parse(r.content)}))});
+  return json({vision,photos:photos.results,records});
  }
  const b=await getBody(request,1300000).catch(()=>null);
  if(!b||!/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/.test(b.id))return bad();
@@ -515,7 +579,7 @@ async function care({request,env},method,role){
  return result?json(result):bad();
 }
 
-async function saveCareEntry(db,id,x,replace=false){
+async function saveCareEntry(db,id,x,replace=false,source=""){
  if(!x||!["bp","med"].includes(x.type)||Object.keys(x).some(k=>!["type","date","time","context","symptom","note","photo","voice",...(x.type==="bp"?["sys","dia","pulse"]:["drug","state","dose"])].includes(k))||Object.values(x).some(v=>typeof v!=="string"||v.length>300))return null;
  const stamp=careTimestamp(x);
  if(!stamp||Date.parse(stamp)>Date.now())return null;
@@ -526,7 +590,7 @@ async function saveCareEntry(db,id,x,replace=false){
  const payload=validateRecord({kind,text,confirmed:true,systolic:x.sys,diastolic:x.dia,pulse:x.pulse});
  if(!payload)return null;
  const key=careKey(x);
- Object.assign(payload,{care:true,careKey:key,entry:x,source:x.photo?"photo_checked":x.voice?"voice":"manual"});
+ Object.assign(payload,{care:true,careKey:key,entry:x,source:source||(x.photo?"photo_checked":x.voice?"voice":"manual")});
  // One write statement prevents duplicate inserts from simultaneous confirmations.
  if(replace){
   const updated=await db.prepare(`UPDATE mama_health_records SET kind=?,content=?,created_at=?
