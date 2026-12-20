@@ -8,9 +8,9 @@
  <title>小棉袄</title>
  <meta name="apple-mobile-web-app-title" content="小棉袄">
  <meta name="application-name" content="小棉袄">
- <link rel="icon" type="image/png" sizes="192x192" href="./portrait-icon-192.png">
- <link rel="icon" type="image/png" sizes="512x512" href="./portrait-icon-512.png">
- <link rel="apple-touch-icon" sizes="180x180" href="./portrait-icon-180.png">
+ <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" data-family-icon="./portrait-icon-192.png">
+ <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" data-family-icon="./portrait-icon-512.png">
+ <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" data-family-icon="./portrait-icon-180.png">
  <link rel="stylesheet" href="./dashboard.css">
  <link rel="stylesheet" href="./meditation-cover.css">
  <style>
@@ -49,9 +49,17 @@
  </style>
 </head>
 <body>
- <main class="shell">
+ <main id="familyGate" class="shell">
+  <section class="panel" aria-labelledby="familyGateTitle">
+   <h1 id="familyGateTitle" style="margin:0 0 10px">小棉袄</h1>
+   <p id="familyGateMessage" class="muted" role="status">正在打开家庭记录…</p>
+   <button id="retryFamilyAccess" type="button" hidden>再试一次</button>
+   <noscript>请用手机浏览器打开家庭专属链接。</noscript>
+  </section>
+ </main>
+ <main id="familyApp" class="shell" hidden>
   <header class="hero">
-   <div class="portrait"><img src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
+   <div class="portrait"><img data-src="./zheng-mama-original.jpg" alt="郑妈妈抱着鲜花，温暖地微笑"></div>
    <div class="hero-copy">
     <h1 id="dailyWelcome">欢迎回来，郑妈妈。</h1>
     <p>愿你今天有好心情。小棉袄陪着你。</p>
@@ -63,9 +71,7 @@
   </header>
   <section class="panel" aria-labelledby="careHomeTitle">
    <h2 id="careHomeTitle">血压与用药</h2>
-   <p class="fine" id="familyTrendAccess">请从原来的家庭专属链接打开，即可在这里记录和查看血压。</p>
    <iframe id="homeCareTrends" title="血压与用药记录" allow="microphone" hidden></iframe>
-   <p id="familyLinkNotice" class="fine" role="status" hidden></p>
   </section>
   <div id="chatPanel" aria-label="语音聊天" hidden>
    <section id="careVoiceGuide" class="panel" hidden>
@@ -75,7 +81,7 @@
    </section>
   <section id="consentPanel" class="panel">
    <h2>第一次聊天前，请看一下</h2>
-   <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。登录家庭空间后，你说的话的识别文字会自动保存在家庭资料库，供家人查看和今后聊天参考；访客聊天不存档。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
+   <p class="fine">开始语音前，请确认你同意将语音交给国内 AI 服务处理。聊天文字会保存在家庭资料库，供家人查看和今后聊天参考。数据位置和服务商隐私设置仍待家人核查；测试时请只说虚构信息，不要说真实病历、密码或身份证号码。</p>
    <label style="font-weight:400;display:flex;align-items:flex-start;gap:10px;line-height:1.7;font-size:15px"><input id="consent" type="checkbox" style="width:22px;height:22px;flex:0 0 22px;margin-top:3px">我已了解并同意</label>
   </section>
   <section id="voicePanel" class="panel">
@@ -214,6 +220,6 @@
   </details>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-restored-three-hour"></script>
+ <script type="module" src="./app.js?v=20261220-family-home-only"></script>
 </body>
 </html>

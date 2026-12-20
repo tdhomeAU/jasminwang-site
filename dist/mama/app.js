@@ -31,9 +31,18 @@ function status(text,bad=false){el.status.textContent=text;el.status.className=b
 async function api(path,method="GET",body){
  const options={method,credentials:"same-origin",headers:{}};
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
- const response=await fetch("/api/mama/"+path,options);
+ const timeout=path==="auth"?new AbortController():null;
+ const timer=timeout?setTimeout(()=>timeout.abort(),12000):null;
+ if(timeout)options.signal=timeout.signal;
+ let response;
+ try{response=await fetch("/api/mama/"+path,options);}
+ finally{if(timer!==null)clearTimeout(timer);}
  const data=await response.json().catch(()=>({error:"服务器没有返回可用内容"}));
- if(!response.ok)throw new Error(data.error||"暂时连接失败");
+ if(!response.ok){
+  const error=new Error(data.error||"暂时连接失败");
+  error.status=response.status;
+  throw error;
+ }
  return data;
 }
 function openHomeChat(forCare){
@@ -49,40 +58,55 @@ function openHomeChat(forCare){
  $("chatPanel").scrollIntoView({block:"start"});
 }
 
+function familyAccessMessage(message,retry=false){
+ $("familyGateMessage").textContent=message;
+ $("retryFamilyAccess").hidden=!retry;
+}
+
 async function init(){
- if(careVoiceMode)openHomeChat(true);
+ familyAccessMessage("正在打开家庭记录…");
  try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const invite=linkOptions.get("family");
- if(invite!==null){
-  try{
-   await api("auth","POST",{action:"family_link",invite});
-   linkOptions.delete("family");
-   const remaining=linkOptions.toString();
-   history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
+ try{
+  const session=await api("auth");
+  if(session.authenticated&&session.role==="member"){
+   if(invite!==null)removeFamilyFragment(linkOptions);
    showPrivate();
    return;
-  }catch{
-   const notice=$("familyLinkNotice");
-   notice.hidden=false;
-   notice.textContent="家庭链接暂时打不开。可以重新打开家人发给你的专属链接再试。";
   }
+  if(invite===null){
+   familyAccessMessage("请打开家人发来的家庭专属链接。");
+   return;
+  }
+  const activated=await api("auth","POST",{action:"family_link",invite});
+  if(activated.role!=="member")throw new Error("家庭链接验证失败");
+  removeFamilyFragment(linkOptions);
+  showPrivate();
+ }catch(error){
+  familyAccessMessage(error.status===401?"家庭链接不完整或已失效。":"家庭记录暂时连不上。",error.status!==401);
  }
- try{const session=await api("auth");
-  if(session.authenticated&&session.role==="member"){ $("familyLinkNotice").hidden=true;showPrivate(); }
-  else if(session.authenticated&&session.role==="guest"){role="guest";el.consent.checked=true;}
-  else if(!session.ready)status("语音服务还没有配置好，请稍后联系家人。",true);
- }catch{status("还不能连接到家庭服务，请稍后再试。",true);}
+}
+
+function removeFamilyFragment(options){
+ options.delete("family");
+ const remaining=options.toString();
+ history.replaceState(history.state,"",location.pathname+location.search+(remaining?"#"+remaining:""));
 }
 function showPrivate(){
  role="member";
+ $("familyGate").hidden=true;
+ $("familyApp").hidden=false;
+ const portrait=$("familyApp").querySelector("img[data-src]");
+ portrait.src=portrait.dataset.src;
+ for(const icon of document.querySelectorAll("link[data-family-icon]"))icon.href=icon.dataset.familyIcon;
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
  trends.src="./care.html?home=1&layout=inline&v=restored-three-hour";
  trends.hidden=false;
- $("familyTrendAccess").hidden=true;
  dashboard.enableFamily();
+ if(careVoiceMode)openHomeChat(true);
  refresh();
  refreshArchive();
 }
@@ -325,11 +349,7 @@ async function startVoice(){
   }
  }catch(error){console.info("Web Audio output unlock unavailable",error?.name);}
  await initialSession;
- if(careVoiceMode&&role!=="member"){status("请从家庭专属链接打开语音记录。",true);return;}
- if(!role){
-  try{const session=await api("auth","POST",{action:"guest",consent:true});role=session.role;try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
-  catch(error){status("暂时不能开始聊天："+error.message,true);return;}
- }
+ if(role!=="member"){status("请从家庭专属链接打开。",true);return;}
  if(!careVoiceMode){try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status("当前浏览器不支持实时语音，请用最新版手机浏览器。",true);return;}
  el.start.disabled=true;el.stop.disabled=false;el.start.setAttribute("aria-busy","true");status("正在申请麦克风并连接语音…");
@@ -570,4 +590,10 @@ window.addEventListener("message",event=>{
   }
  }
 });
+$("retryFamilyAccess").addEventListener("click",()=>init());
 const initialSession=init();
+window.addEventListener("hashchange",async()=>{
+ await initialSession;
+ const options=new URLSearchParams(location.hash.slice(1));
+ if(options.has("family")&&role!=="member")await init();
+});

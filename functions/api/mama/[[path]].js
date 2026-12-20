@@ -93,6 +93,7 @@ async function recordAuth({request,env},method){
  }
  if(!config(env))return json({error:"家庭专属功能尚未配置"},503);
  if(body.action==="guest"){
+  if(new URL(request.url).hostname===familyPreviewHost)return json({error:"小棉袄只供家庭成员使用"},403);
   if(body.consent!==true)return json({error:"请先确认语音隐私告知"},400);
   return issueSession(env,"guest");
  }
@@ -347,6 +348,7 @@ async function loadFamilyVoice(env){
  }catch{return null;}
 }
 async function realtimeSdp({request,env},role){
+ if(role!=="member"&&new URL(request.url).hostname===familyPreviewHost)return json({error:"请打开家庭专属链接"},403);
  if(!["member","guest"].includes(role))return json({error:"请先进入家庭聊天"},403);
  if(!env.MAMA_QWEN_API_KEY||!env.MAMA_QWEN_WORKSPACE_ID||!env.MAMA_DB)return json({error:"语音接口尚未配置"},503);
  if(!/^[a-zA-Z0-9_-]{6,100}$/.test(env.MAMA_QWEN_WORKSPACE_ID))return json({error:"工作空间设置不正确"},503);
