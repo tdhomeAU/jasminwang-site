@@ -292,7 +292,7 @@ const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
-let speechText='',summaryDate='',summaryTimer;
+let speechText='',summaryDate='',summaryTimer,summarySession=null,useSummaryFile=false;
 let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
@@ -324,7 +324,7 @@ async function reload(){
  $('report').querySelector('#csv').disabled=true;
  const rev=++version,end=$('reportDate').value||beijing().slice(0,10);
  const start=Date.parse(end+'T00:00:00+08:00'),until=start+86400000;
- let photos,items;
+ let photos,items,highlights;
  const weekStart=until-7*86400000;
  if(local){
   const all=await cache('getAll');
@@ -335,6 +335,7 @@ async function reload(){
   const data=await api('GET',null,'?days=7&end='+end);
   if(rev!==version)return;
   vision=data.vision;photos=data.photos;items=data.records.map(normalize);
+  highlights=data.highlights;
  }
  items.sort((a,b)=>instant(a)-instant(b));
  const allWeeklyReadings=items.filter(x=>x.type==='bp');
@@ -360,7 +361,7 @@ async function reload(){
  renderPressureView();
  const weeklyGlucose=items.filter(row=>row.type==='glucose');
  const glucoseOverview=renderGlucose(start,until,weeklyGlucose);
- renderKeySummary(allWeeklyReadings,glucoseOverview,end);
+ renderKeySummary(allWeeklyReadings,glucoseOverview,end,highlights);
  $('csv').disabled=false;
 }
 function edit(type,x={},source='',id=uid(),replace=false){
@@ -982,7 +983,7 @@ function renderGlucose(start,end,week){
  return {averages,today};
 }
 
-function renderKeySummary(weeklyBloodPressure,glucose,end){
+function renderKeySummary(weeklyBloodPressure,glucose,end,highlights){
  const list=$('keyLines');
  list.replaceChildren();
  const spoken=[];
@@ -995,6 +996,9 @@ function renderKeySummary(weeklyBloodPressure,glucose,end){
   list.append(line);
   spoken.push(label+'。'+audio);
  }
+ if(highlights){
+  for(const {label,detail,spoken:audio} of highlights)add(label,detail,audio);
+ }else{
  if(high){
   add('优先留意',readingLabel(high)+'。',high.date.slice(5).replace('-', '月')+'日'+high.time+'测到，高压'+high.sys+'，低压'+high.dia+'。');
  }
@@ -1008,6 +1012,7 @@ function renderKeySummary(weeklyBloodPressure,glucose,end){
  }
  const summaries=glucose.averages.filter(group=>group.count).map(group=>group.label+' '+group.average.toFixed(1));
  if(summaries.length)add('七天血糖均值',summaries.join('，')+' mmol/L',summaries.join('，')+'，单位是毫摩尔每升。');
+ }
  if(!spoken.length)add('暂无重点记录','添加记录后，这里会显示重点。');
  const next=spoken.join(' ');
  if(shared&&(next!==speechText||end!==summaryDate)){
@@ -1026,12 +1031,64 @@ function summaryStatus(text=''){
 }
 function stopSummaryAudio(message=''){
  clearTimeout(summaryTimer);
+ const session=summarySession;
+ summarySession=null;
+ if(session){
+  session.controller.abort();
+  clearTimeout(session.endTimer);
+  session.context.close().catch(()=>{});
+ }
  const audio=$('summaryAudio'),button=$('readSummary');
  audio.pause();
  if(audio.readyState)audio.currentTime=0;
  button.textContent='听重点';
  button.setAttribute('aria-pressed','false');
  summaryStatus(message);
+}
+async function playSummaryStream(url,Context){
+ const context=new Context(),controller=new AbortController();
+ const session={context,controller,endTimer:null};
+ summarySession=session;
+ try{
+  await context.resume();
+  const response=await fetch(url+'&stream=1',{signal:controller.signal});
+  if(!response.ok||!response.body)throw Error('Audio unavailable');
+  const reader=response.body.getReader();
+  let next=0,tail=null;
+  for(;;){
+   const {value,done}=await reader.read();
+   if(summarySession!==session)return;
+   if(done)break;
+   let bytes=value;
+   if(tail!==null){
+    bytes=new Uint8Array(value.length+1);
+    bytes[0]=tail;
+    bytes.set(value,1);
+   }
+   tail=bytes.length%2?bytes.at(-1):null;
+   const samples=Math.floor(bytes.length/2);
+   if(!samples)continue;
+   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+   const sound=context.createBuffer(1,samples,24000);
+   const channel=sound.getChannelData(0);
+   for(let i=0;i<samples;i++)channel[i]=view.getInt16(i*2,true)/32768;
+   const source=context.createBufferSource();
+   source.buffer=sound;
+   source.connect(context.destination);
+   if(!next){clearTimeout(summaryTimer);summaryStatus();}
+   if(next<context.currentTime+0.015)next=context.currentTime+0.12;
+   source.start(next);
+   next+=sound.duration;
+  }
+  if(!next||tail!==null)throw Error('Incomplete summary audio');
+  session.endTimer=setTimeout(()=>{
+   if(summarySession===session)stopSummaryAudio();
+  },Math.max(0,(next-context.currentTime)*1000)+100);
+ }catch{
+  if(summarySession!==session)return;
+  useSummaryFile=true;
+  stopSummaryAudio('暂时播不了，点「听重点」再试。');
+ }
 }
 if(shared){
  const audio=$('summaryAudio');
@@ -1051,15 +1108,25 @@ function readKeySummary(){
   if(!summaryDate)return;
   tellHome('mama:pauseMeditation');
   const audio=$('summaryAudio');
-  if(!audio.hasAttribute('src')||audio.error)audio.src='/api/mama/summary-audio?end='+encodeURIComponent(summaryDate);
+  const url='/api/mama/summary-audio?end='+encodeURIComponent(summaryDate);
   button.setAttribute('aria-pressed','true');
   button.textContent='停止朗读';
   summaryStatus('正在准备朗读…');
   summaryTimer=setTimeout(()=>{
+   useSummaryFile=true;
    stopSummaryAudio('暂时播不了，点「听重点」再试。');
    audio.removeAttribute('src');
    audio.load();
   },24000);
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(Context&&window.ReadableStream&&!useSummaryFile){
+   playSummaryStream(url,Context).catch(()=>{
+    useSummaryFile=true;
+    stopSummaryAudio('暂时播不了，点「听重点」再试。');
+   });
+   return;
+  }
+  if(!audio.hasAttribute('src')||audio.error)audio.src=url;
   audio.play().catch(error=>{
    if(error.name!=='AbortError'&&button.getAttribute('aria-pressed')==='true')stopSummaryAudio('暂时播不了，点「听重点」再试。');
   });

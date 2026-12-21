@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { onRequest } from "../functions/api/mama/[[path]].js";
 import { parseMamaVoiceNote } from "../src/mama-voice-note.js";
+import { buildMamaHighlights } from "../src/mama-summary.js";
 
 const base="https://example.test";
 const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
@@ -11,6 +12,24 @@ const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
  return onRequest({request:new Request(base+"/api/mama/"+path,opts),env});
 };
 const testDb={prepare(){return{bind(){return this;},async run(){return{success:true};},async first(){return{n:0};},async all(){return{results:[]};}};}};
+
+test("seven-day highlights compare the same time window across days and separate recurring peaks",()=>{
+ const records=[
+  ["15","07:00",153],["15","18:00",132],["17","07:10",157],["17","18:30",140],
+  ["19","07:00",141],["19","07:30",145],["19","20:00",130],
+  ["21","07:00",147],["21","18:00",133]
+ ].map(([day,time,sys])=>{
+  const date="2026-12-"+day;
+  return {kind:"vitals",created_at:new Date(date+"T"+time+":00+08:00").toISOString(),content:{entry:{date,time,sys,dia:76}}};
+ });
+ const highlights=Object.fromEntries(buildMamaHighlights(records,"2026-12-21").map(({label,detail})=>[label,detail]));
+ assert.match(highlights["高点出现的时间"],/其中 4 天在 06:00–09:00/);
+ assert.match(highlights["这几天的变化"],/近 3 天 145，前 4 天 155，低了 10/);
+ assert.match(highlights["过去七天"],/4 天，9 次/);
+ const sparse=buildMamaHighlights(records.slice(0,2),"2026-12-21");
+ assert.equal(sparse.some(({label})=>label==="高点出现的时间"),false);
+ assert.match(sparse.find(({label})=>label==="这几天的变化").detail,/暂时难判断/);
+});
 
 test("voice measurements accept natural Mandarin numbers and keep readings attached to their times",()=>{
  const stamp="2026-12-21T14:30";
@@ -65,6 +84,12 @@ test("home audio speaks the daily peak and groups 06:00 into the next three-hour
  assert.deepEqual([...audio.slice(44)],[0,1,2,3]);
  const foreign=await onRequest({request:new Request(endpoint,{headers:{"Sec-Fetch-Site":"cross-site"}}),env});
  assert.equal(foreign.status,403);
+ const streamed=await onRequest({request:new Request(endpoint+"&stream=1"),env});
+ assert.equal(streamed.headers.get("Content-Type"),"application/octet-stream");
+ const reader=streamed.body.getReader();
+ assert.deepEqual([...(await reader.read()).value],[0,1]);
+ assert.deepEqual([...(await reader.read()).value],[2,3]);
+ assert.equal((await reader.read()).done,true);
 });
 
 test("empty setup reports unauthenticated without exposing private records",async()=>{

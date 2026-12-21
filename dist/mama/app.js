@@ -120,7 +120,7 @@ function showPublicRecords(){
  $("chatToggle").hidden=true;
  resetTextChat();
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=shared&v=bp-compare";
+ trends.src="./care.html?home=1&mode=shared&v=summary-insights";
  trends.hidden=false;
 }
 
@@ -132,7 +132,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=bp-compare";
+ trends.src="./care.html?home=1&layout=inline&v=summary-insights";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);
@@ -439,6 +439,16 @@ async function startVoice(){
  },10000);
  const mic=requestMic(ctx);
  mic.catch(()=>{});
+ const authorization=(async()=>{
+  await initialSession;
+  if(ctx.controller.signal.aborted)return;
+  if(!publicHome)return role;
+  const signal=ctx.controller.signal;
+  const session=await api("auth","GET",undefined,signal);
+  const signedIn=session.authenticated?session:await api("auth","POST",{action:"guest",consent:true},signal);
+  return signedIn.role;
+ })();
+ authorization.catch(()=>{});
  // Unlock the phone's audio output during the same tap that starts the call.
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -598,19 +608,13 @@ async function startVoice(){
   ctx.handshakeTimer=setTimeout(()=>{
    if(active===ctx)stopVoice("语音连接超时，可以重试。",true);
   },30000);
-  await initialSession;
+  const signedInRole=await authorization;
   if(active!==ctx)return;
-  if(!publicHome&&role!=="member"){
+  if(!publicHome&&signedInRole!=="member"){
    stopVoice("请从家庭专属链接打开。",true);
    return;
   }
-  if(publicHome){
-   const signal=ctx.controller.signal;
-   const session=await api("auth","GET",undefined,signal);
-   const signedIn=session.authenticated?session:await api("auth","POST",{action:"guest",consent:true},signal);
-   if(active!==ctx)return;
-   role=signedIn.role;
-  }
+  role=signedInRole;
   bindChannel(pc.createDataChannel("oai-events"));
   ctx.sender=pc.addTransceiver("audio",{direction:"sendrecv"}).sender;
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);

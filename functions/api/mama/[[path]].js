@@ -1,7 +1,7 @@
 // Private family prototype. No medical data may be processed until deployment,
 // consent, and storage-location/privacy review are complete.
 import { transcribeCareVoice } from "../../../src/mama-voice-note.js";
-import { createMamaSummary } from "../../../src/mama-summary.js";
+import { buildMamaHighlights, createMamaSummary } from "../../../src/mama-summary.js";
 const JSON_HEADERS = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{...JSON_HEADERS,...headers}});
 const enc=new TextEncoder();
@@ -496,22 +496,34 @@ async function mamaProvider(env,path,body,headers={},timeout=13000){
   body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)
  });
 }
-function summaryWav(events){
- const chunks=[];
- let byteLength=0,finished=false;
- for(const line of events.split(/\r?\n/)){
-  if(!line.startsWith("data:"))continue;
+function summaryPcm(body){
+ let pending="",byteLength=0,finished=false;
+ function readLine(line,outputStream){
+  if(!line.startsWith("data:"))return;
   const data=line.slice(5).trim();
-  if(!data||data==="[DONE]")continue;
+  if(!data||data==="[DONE]")return;
   const output=JSON.parse(data).output;
   if(output?.finish_reason==="stop")finished=true;
-  if(!output?.audio?.data)continue;
+  if(!output?.audio?.data)return;
   const chunk=atob(output.audio.data);
   byteLength+=chunk.length;
   if(byteLength>4*1024*1024)throw Error("Summary audio too large");
-  chunks.push(chunk);
+  outputStream.enqueue(Uint8Array.from(chunk,char=>char.charCodeAt(0)));
  }
- if(!finished||!byteLength||byteLength%2)throw Error("Incomplete summary audio");
+ return body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
+  transform(text,output){
+   const lines=(pending+text).split("\n");
+   pending=lines.pop();
+   for(const line of lines)readLine(line,output);
+  },
+  flush(output){
+   readLine(pending,output);
+   if(!finished||!byteLength||byteLength%2)throw Error("Incomplete summary audio");
+  }
+ }));
+}
+function summaryWav(pcm){
+ const byteLength=pcm.byteLength;
  // DashScope streams 24 kHz mono signed 16-bit PCM. Add a WAV header for HTML audio.
  const wav=new Uint8Array(44+byteLength),header=new DataView(wav.buffer),rate=24000;
  for(const [offset,label] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])wav.set(enc.encode(label),offset);
@@ -524,10 +536,7 @@ function summaryWav(events){
  header.setUint16(32,2,true);
  header.setUint16(34,16,true);
  header.setUint32(40,byteLength,true);
- let offset=44;
- for(const chunk of chunks){
-  for(let i=0;i<chunk.length;i++)wav[offset++]=chunk.charCodeAt(i);
- }
+ wav.set(new Uint8Array(pcm),44);
  return wav;
 }
 function homeMediaAllowed(request){
@@ -537,7 +546,7 @@ function homeMediaAllowed(request){
 async function summaryAudio({request,env}){
  if(!homeMediaAllowed(request))return json({error:"请打开小棉袄首页"},403);
  if(!sessionReady(env)||!canRecognizeCare(env))return json({error:"暂时不能播放"},503);
- const end=new URL(request.url).searchParams.get("end");
+ const params=new URL(request.url).searchParams,end=params.get("end");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(end||""))return json({error:"日期不正确"},400);
  try{
   const rows=await readCareRows(env.MAMA_DB,end,7);
@@ -546,12 +555,15 @@ async function summaryAudio({request,env}){
    return json({error:"请稍后再听"},429);
   const response=await mamaProvider(env,"/api/v1/services/aigc/multimodal-generation/generation",{
    model:"qwen3-tts-flash",input:{text:createMamaSummary(rows,end),voice:"Cherry",language_type:"Chinese"}
-  },{"X-DashScope-SSE":"enable"},18000);
+  },{"X-DashScope-SSE":"enable"},28000);
   if(!response.ok){
    console.error("Mama summary synthesis failed with status",response.status);
    return json({error:"暂时不能播放"},502);
   }
-  const audio=summaryWav(await response.text());
+  const pcm=summaryPcm(response.body);
+  if(params.get("stream")==="1")return new Response(pcm,{headers:{"Content-Type":"application/octet-stream",
+   "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  const audio=summaryWav(await new Response(pcm).arrayBuffer());
   return new Response(audio,{headers:{"Content-Type":"audio/wav","Content-Length":String(audio.length),
    "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
  }catch(error){
@@ -650,7 +662,7 @@ async function publicCare({request,env},method){
   const end=url.searchParams.get("end")||today;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(end)||end>today)return bad();
   const records=await readCareRows(db,end,7);
-  return records?json({records:records.map(publicCareRecord),vision,photos:[]}):bad();
+  return records?json({records:records.map(publicCareRecord),highlights:buildMamaHighlights(records,end),vision,photos:[]}):bad();
  }
  if(method!=="POST")return json({error:"首页可以添加记录"},405);
  if(Number(request.headers.get("Content-Length"))>1300000)return bad();
@@ -701,7 +713,7 @@ async function care({request,env},method,role){
   const records=await readCareRows(db,end,days);
   if(!records)return bad();
   const photos=await db.prepare("SELECT id,stamp FROM mama_photos ORDER BY stamp DESC").all();
-  return json({vision,photos:photos.results,records});
+  return json({vision,photos:photos.results,records,...(days===7?{highlights:buildMamaHighlights(records,end)}:{})});
  }
  const b=await getBody(request,1300000).catch(()=>null);
  if(!b||!/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/.test(b.id))return bad();
