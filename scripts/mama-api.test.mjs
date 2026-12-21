@@ -19,6 +19,8 @@ test("voice measurements accept natural Mandarin numbers and keep readings attac
   [{type:"bp",date:"2026-12-21",time:"04:00",sys:"142",dia:"80",voice:"test"}]);
  assert.deepEqual(read("刚才低压八十二，高压一三六。").entries,
   [{type:"bp",date:"2026-12-21",time:"14:30",sys:"136",dia:"82",voice:"test"}]);
+ assert.deepEqual(read("早上六点量了血压。高压一百三十六，低压八十二。"),
+  {entries:[{type:"bp",date:"2026-12-21",time:"06:00",sys:"136",dia:"82",voice:"test"}],incomplete:false});
  assert.deepEqual(read("昨天晚上九点半的血压一百零六比七十三。").entries,
   [{type:"bp",date:"2026-12-20",time:"21:30",sys:"106",dia:"73",voice:"test"}]);
  assert.deepEqual(read("上午八点服用了一片缬沙坦。午餐后血糖六点五。").entries,[

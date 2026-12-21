@@ -57,7 +57,9 @@ function when(segment,stamp){
 export function parseMamaVoiceNote(transcript,stamp,id){
  const entries=[];
  let incomplete=false;
- const joined=transcript.normalize("NFKC").replace(pressureAcrossPause,match=>match.replaceAll("。","，"));
+ const joined=transcript.normalize("NFKC")
+  .replace(/(血压)[。；;]\s*(?=高压|低压|收缩压|舒张压)/g,"$1，")
+  .replace(pressureAcrossPause,match=>match.replaceAll("。","，"));
  const sentences=joined.split(/[。；;]+|[，,\s]*(?:然后|接着)[，,\s]*/).filter(part=>part.trim());
  for(const raw of sentences){
   const sentence=raw.trim();
