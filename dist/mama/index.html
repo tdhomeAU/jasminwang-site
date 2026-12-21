@@ -12,7 +12,7 @@
  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" data-family-icon="./portrait-icon-512.png">
  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" data-family-icon="./portrait-icon-180.png">
  <link rel="stylesheet" href="./dashboard.css">
- <link rel="stylesheet" href="./meditation-cover.css">
+ <link rel="stylesheet" href="./meditation-cover.css?v=zheng-meditation">
  <style>
  :root{color-scheme:light;font-family:system-ui,-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;color:#563943;background:#fff8f8}
  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#ffdce7 0,transparent 65%),linear-gradient(180deg,#fff0f4,#fffaf7 360px)}
@@ -35,7 +35,6 @@
  #chatPanel.care-voice #consentPanel,#chatPanel.care-voice #wordsSection,#chatPanel.care-voice #privateArea,#chatPanel.care-voice .chat-only{display:none}
  #chatPanel.care-voice .mic{width:100%;height:auto;border:0;border-radius:14px;font-size:18px;padding:14px;margin:0 0 8px}
  #chatPanel.care-voice #status{min-height:0;margin-top:8px}
- #morningAlternative{margin-top:8px}
  .mic{width:174px;height:174px;border-radius:50%;background:linear-gradient(145deg,#df7896,#b9476d);color:white;display:block;margin:18px auto;font-size:24px;border:8px solid #ffe2eb;box-shadow:0 11px 30px #b958783b}
  .mic[aria-busy=true]{background:#bd7890;border-color:#ffedf2}
  #status{text-align:center;font-size:18px;min-height:28px;margin:0}
@@ -75,25 +74,14 @@
   <section id="morning" class="panel morning" aria-labelledby="morningTitle">
    <div class="morning-cover" aria-hidden="true">
     <img src="./morning-shore.webp" alt="" width="960" height="640" loading="lazy">
-    <div class="morning-water"></div>
    </div>
    <div class="morning-details">
-    <div class="morning-heading">
-     <h2 id="morningTitle">海边的早晨</h2>
-     <span id="morningLength">家人原声 · 7 分 20 秒</span>
-    </div>
-    <p class="fine">冥想打卡　<span id="dailyMeditation">0 / 2 次</span></p>
-    <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
-    <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
+    <div class="morning-heading"><h2 id="morningTitle">郑妈妈的冥想</h2></div>
+    <p id="morningLength">海边的早晨 · 7 分 20 秒</p>
+    <button id="morningPlay" class="primary wide" type="button" disabled>开始冥想</button>
     <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
-    <p id="morningStatus" class="fine" role="status"></p>
-    <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
-    <div id="morningCelebration" class="morning-celebration" hidden>
-     <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
-     <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
-    </div>
-    <audio id="morningAudio" preload="none" playsinline></audio>
-    <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
+    <p id="morningStatus" role="status" hidden></p>
+    <audio id="morningAudio" src="./zheng-meditation.mp3" preload="none" playsinline></audio>
    </div>
   </section>
   <div id="chatPanel" aria-label="语音聊天" hidden>
@@ -155,6 +143,7 @@
   </div>
   </div>
   <div id="otherRoutines" hidden>
+   <span id="dailyMeditation"></span><button id="retryMeditationCheckIn" type="button" hidden>重试打卡</button>
   <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
    <h2 id="dailyTitle">今天的清单</h2>
@@ -216,6 +205,6 @@
   </div>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-care-glucose-audio"></script>
+ <script type="module" src="./app.js?v=20261220-zheng-meditation"></script>
 </body>
 </html>
