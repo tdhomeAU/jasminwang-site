@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { onRequest } from "../functions/api/mama/[[path]].js";
+import { parseMamaVoiceNote } from "../src/mama-voice-note.js";
 
 const base="https://example.test";
 const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
@@ -10,6 +11,26 @@ const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
  return onRequest({request:new Request(base+"/api/mama/"+path,opts),env});
 };
 const testDb={prepare(){return{bind(){return this;},async run(){return{success:true};},async first(){return{n:0};},async all(){return{results:[]};}};}};
+
+test("voice measurements accept natural Mandarin numbers and keep readings attached to their times",()=>{
+ const stamp="2026-12-21T14:30";
+ const read=text=>parseMamaVoiceNote(text,stamp,"test");
+ assert.deepEqual(read("今早四点，量了血压，高压是一百四十二。低压八十。").entries,
+  [{type:"bp",date:"2026-12-21",time:"04:00",sys:"142",dia:"80",voice:"test"}]);
+ assert.deepEqual(read("刚才低压八十二，高压一三六。").entries,
+  [{type:"bp",date:"2026-12-21",time:"14:30",sys:"136",dia:"82",voice:"test"}]);
+ assert.deepEqual(read("昨天晚上九点半的血压一百零六比七十三。").entries,
+  [{type:"bp",date:"2026-12-20",time:"21:30",sys:"106",dia:"73",voice:"test"}]);
+ assert.deepEqual(read("上午八点服用了一片缬沙坦。午餐后血糖六点五。").entries,[
+  {type:"med",date:"2026-12-21",time:"08:00",drug:"缬沙坦",dose:"一片",state:"已服",voice:"test"},
+  {type:"glucose",date:"2026-12-21",time:"14:30",value:"6.5",phase:"after",voice:"test"}
+ ]);
+ assert.deepEqual(read("高压135低压80。高压138低压83。").entries.map(row=>row.sys),["135","138"]);
+ assert.deepEqual(read("刚才吃了两片面包。"),{entries:[],incomplete:false});
+ for(const text of ["刚才高压一百三十六","血压大概136比82","早上九点低压82高压一百四"]){
+  assert.deepEqual(read(text),{entries:[],incomplete:true});
+ }
+});
 
 test("home audio speaks the daily peak and groups 06:00 into the next three-hour period",async t=>{
  const host="https://feature-mama-voice-care-v1.jasminwang-site.pages.dev";

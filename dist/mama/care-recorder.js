@@ -24,25 +24,45 @@ async function wavFromRecording(blob){
  wav.setUint32(24,sampleRate,true);wav.setUint32(28,sampleRate*2,true);
  wav.setUint16(32,2,true);wav.setUint16(34,16,true);
  writeAscii(wav,36,"data");wav.setUint32(40,samples.length*2,true);
+ let peak=0;
  for(let index=0;index<samples.length;index++){
   const sample=Math.max(-1,Math.min(1,samples[index]));
+  peak=Math.max(peak,Math.abs(sample));
   wav.setInt16(44+index*2,sample*(sample<0?32768:32767),true);
  }
+ if(peak<0.003)throw Error("没收到声音，请靠近手机再说一次。");
  return new Blob([wav],{type:"audio/wav"});
 }
 
 export function setUpCareRecorder(button,{onAudio,onStatus,onError,canRecord}){
- let current=null,starting=false;
+ let current=null,permission=null;
  const defaultLabel="语音录入";
+ function clearPermission(){
+  const pending=permission;
+  if(!pending)return;
+  clearTimeout(pending.timer);
+  permission=null;
+  button.textContent=defaultLabel;
+ }
  async function toggle(){
   if(current?.recorder.state==="recording"){current.recorder.stop();return;}
-  if(starting||current||!canRecord())return;
-  starting=true;
+  if(permission){clearPermission();onStatus("");return;}
+  if(current||!canRecord())return;
+  const pending={};
+  permission=pending;
   let stream;
   try{
    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("这台设备暂时无法录音，可以手填。");
-   onStatus("等待麦克风…");
+   onStatus("请点手机弹出的「允许」。");
+   button.textContent="取消";
+   pending.timer=setTimeout(()=>{
+    if(permission!==pending)return;
+    clearPermission();
+    onError("麦克风没打开，可以再试一次。");
+   },10000);
    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});
+   if(permission!==pending){stream.getTracks().forEach(track=>track.stop());return;}
+   clearPermission();
    const type=["audio/webm;codecs=opus","audio/mp4","audio/webm"].find(value=>MediaRecorder.isTypeSupported(value));
    const recorder=type?new MediaRecorder(stream,{mimeType:type}):new MediaRecorder(stream);
    const session={recorder,stream,chunks:[],cancelled:false,timer:0,started:Date.now()};
@@ -73,13 +93,17 @@ export function setUpCareRecorder(button,{onAudio,onStatus,onError,canRecord}){
    button.setAttribute("aria-pressed","true");
    onStatus("正在录音");
   }catch(error){
+   if(permission&&permission!==pending)return;
    stream?.getTracks().forEach(track=>track.stop());
+   if(permission!==pending&&!stream)return;
+   clearPermission();
    current=null;
-   onError(error.name==="NotAllowedError"?"需要允许麦克风才能录音。":error.message);
-  }finally{starting=false;}
+   onError(error.name==="NotAllowedError"?"请允许麦克风后再录。":error.message);
+  }
  }
  button.addEventListener("click",toggle);
  window.addEventListener("pagehide",()=>{
+  clearPermission();
   if(current?.recorder.state==="recording"){
    current.cancelled=true;
    current.recorder.stop();

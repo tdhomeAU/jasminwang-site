@@ -1,16 +1,38 @@
 function number(text){
  if(/^\d+$/.test(text))return Number(text);
  const digits="零一二三四五六七八九";
- const normalized=text.replace(/两/g,"二");
- if(!normalized.includes("十"))return digits.indexOf(normalized);
- const [tens,ones]=normalized.split("十");
- return (tens?digits.indexOf(tens):1)*10+(ones?digits.indexOf(ones):0);
+ const normalized=text.replace(/[〇两幺]/g,digit=>({"〇":"零","两":"二","幺":"一"})[digit]);
+ if(/^[零一二三四五六七八九]+$/.test(normalized))return Number([...normalized].map(digit=>digits.indexOf(digit)).join(""));
+ const scale=normalized.match(/^(?:([一二三四五六七八九])百)?(?:([一二三四五六七八九]?)十)?(零?[一二三四五六七八九])?$/);
+ if(!scale)return NaN;
+ const [,hundreds,tens,ones]=scale;
+ if(hundreds&&tens===undefined&&ones&&!ones.startsWith("零"))return NaN;
+ return (hundreds?digits.indexOf(hundreds)*100:0)+(tens===undefined?0:(tens?digits.indexOf(tens):1)*10)+(ones?digits.indexOf(ones.at(-1)):0);
 }
 
-const timePattern=/(?:(凌晨|早上|上午|中午|下午|傍晚|晚上)\s*)?([0-9零一二两三四五六七八九十]{1,3})(?:[:：](\d{2})|点\s*(?:(半)|([0-9零一二三四五六七八九十]{1,3})\s*分?)?)/g;
+const timePattern=/(?:(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)\s*)?([0-9零〇一二两三四五六七八九十]{1,3})(?:[:：](\d{2})|点(?:钟)?\s*(?:(半)|([0-9零〇一二两三四五六七八九十]{1,3})\s*分?)?)/g;
+const quantity="[0-9零〇一二两三四五六七八九十百幺]{1,7}";
+const readingLead="\\s*(?:(?:是|为|有|测到|量到|测得|量得|测的是|量的是|读数|:|，|,)\\s*)*";
+const pressureValues=new RegExp("(?:高压|收缩压)"+readingLead+"("+quantity+")\\s*(?:毫米汞柱|mmHg)?[，,、。\\s]*[和及]?(?:低压|舒张压)"+readingLead+"("+quantity+")(?![0-9零〇一二两三四五六七八九十百幺.点])","i");
+const pressureReversed=new RegExp("(?:低压|舒张压)"+readingLead+"("+quantity+")\\s*(?:毫米汞柱|mmHg)?[，,、。\\s]*[和及]?(?:高压|收缩压)"+readingLead+"("+quantity+")(?![0-9零〇一二两三四五六七八九十百幺.点])","i");
+const pressureAcrossPause=new RegExp(pressureValues.source+"|"+pressureReversed.source,"gi");
+const pressureRatio=new RegExp("血压"+readingLead+"("+quantity+")\\s*(?:/|比|杠|对|、|,|，|和|与|\\s)\\s*("+quantity+")(?![0-9零〇一二两三四五六七八九十百幺.点])");
+const glucoseValue=new RegExp("血糖"+readingLead+"("+quantity+"(?:[.点]"+quantity+")?)");
+const doseValue="(?:\\d+(?:\\.\\d+)?|"+quantity+"(?:[.点]"+quantity+")?|半)\\s*(?:毫克|毫升|微克|mg|ml|片|粒|克|单位|袋)";
+const drugName="[\\p{Script=Han}A-Za-z][\\p{Script=Han}A-Za-z0-9·-]{0,29}?";
+const doseFirst=new RegExp("(?:吃了|服用了|服了)\\s*("+doseValue+")\\s*(?:的)?("+drugName+")(?=[，,、。.!！；;\\s]|$)","iu");
+const drugFirst=new RegExp("(?:吃了|服用了|服了)\\s*("+drugName+")[，,\\s]*("+doseValue+")","iu");
+
+function decimal(text){
+ const [whole,fraction]=text.split(/[.点]/);
+ const value=number(whole);
+ if(fraction===undefined)return String(value);
+ return /^\d$|^[零〇一二两三四五六七八九]$/.test(fraction)?value+"."+number(fraction):"";
+}
 
 function when(segment,stamp){
  const today=stamp.slice(0,10);
+ segment=segment.replace(/今早|今晨/g,"今天早上").replace(/昨早/g,"昨天早上").replace(/昨晚/g,"昨天晚上");
  let date=today;
  if(/前天|上周|上个月|去年|明天|后天|下周|以前|之前|那天/.test(segment))return {};
  if(/昨天/.test(segment))date=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
@@ -20,14 +42,14 @@ function when(segment,stamp){
  if(times.length>1)return {date};
  const [clock]=times;
  if(!clock){
-  const approximate=/\d+\s*点|早上|上午|中午|下午|傍晚|晚上|凌晨|昨|上次|小时[前后]|分钟[前后]|饭前|饭后/.test(segment);
+  const approximate=/\d+\s*点|早上|早晨|上午|中午|下午|傍晚|晚上|凌晨|昨|上次|小时[前后]|分钟[前后]|饭前|饭后/.test(segment);
   return date===today&&!explicit&&!approximate?{date,time:stamp.slice(11)}:{date};
  }
  let hours=number(clock[2]);
  if(/下午|傍晚|晚上/.test(clock[1]||"")&&hours<12)hours+=12;
  if(clock[1]==="凌晨"&&hours===12)hours=0;
  const minutes=clock[4]?30:number(clock[3]||clock[5]||"0");
- if(hours<0||hours>=24||minutes<0||minutes>=60)return {date};
+ if(!Number.isInteger(hours)||!Number.isInteger(minutes)||hours<0||hours>=24||minutes<0||minutes>=60)return {date};
  const time=[hours,minutes].map(n=>String(n).padStart(2,"0")).join(":");
  return date+"T"+time<=stamp?{date,time}:{date};
 }
@@ -35,42 +57,64 @@ function when(segment,stamp){
 export function parseMamaVoiceNote(transcript,stamp,id){
  const entries=[];
  let incomplete=false;
- const sentences=transcript.normalize("NFKC").split(/(?:[。；;]+|[，,\s]*(?:然后|接着)[，,\s]*|[，,]\s*(?=(?:(?:今天|昨天)\s*)?(?:早上|上午|中午|下午|傍晚|晚上|凌晨|刚刚|刚才|现在|[0-9一二三四五六七八九十]{1,3}(?:点|:))))/).filter(part=>part.trim());
- for(const sentence of sentences){
-  if(!/血压|高压|低压|血糖|吃|服药|服用|服了/.test(sentence))continue;
+ const joined=transcript.normalize("NFKC").replace(pressureAcrossPause,match=>match.replaceAll("。","，"));
+ const sentences=joined.split(/[。；;]+|[，,\s]*(?:然后|接着)[，,\s]*/).filter(part=>part.trim());
+ for(const raw of sentences){
+  const sentence=raw.trim();
+  const pressureSpoken=/血压|高压|低压|收缩压|舒张压/.test(sentence);
+  const glucoseSpoken=/血糖/.test(sentence);
+  const medsSpoken=/吃了|服药|服用|服了/.test(sentence);
+  if(!pressureSpoken&&!glucoseSpoken&&!medsSpoken)continue;
   if(/没吃|未服|没服|还没|没有吃|要吃|打算|如果|能不能|要不要|应该|可以|大概|好像|可能|记不清|左右|还是|是不是|吗|不是|改成|[?？]/.test(sentence)){
    incomplete=true;continue;
   }
-  if(/血糖/.test(sentence)){
+  if(glucoseSpoken){
    const tags=[
     ["wake",/(?:早上|刚)?(?:醒来|起床|起来)/],
-    ["before",/餐前|饭前|吃饭前/],
-    ["after",/餐后|饭后|吃饭后|吃完饭后/],
+    ["before",/(?:早餐|午餐|晚餐)前|餐前|吃饭前|饭前/],
+    ["after",/(?:早餐|午餐|晚餐)后|餐后|吃完饭后|吃饭后|饭后/],
    ].filter(([,pattern])=>pattern.test(sentence));
-   const value=sentence.match(/血糖\s*(?:(?:早餐|午餐|晚餐)?(?:餐前|餐后|饭前|饭后)\s*)?(?:(?:是|为|测到)\s*)?[:：]?\s*(\d{1,2}(?:\.\d)?)(?![\d.])/);
-   if(tags.length!==1||!value||/mg\s*\/\s*dl|毫克(?:每|\/)分升/i.test(sentence)){
+   if(pressureSpoken||tags.length!==1||/mg\s*\/\s*dl|毫克(?:每|\/)分升/i.test(sentence)){
     incomplete=true;continue;
    }
    const [phase,tag]=tags[0];
-   const dateTime=when(sentence.replace(tag,""),stamp);
+   const tagged=sentence.replace(tag,"");
+   const reading=tagged.match(glucoseValue);
+   if(!reading){incomplete=true;continue;}
+   const value=decimal(reading[1]);
+   const dateTime=when(tagged.replace(reading[0],""),stamp);
    const explicitlyMmol=/mmol\s*\/\s*l|毫摩尔(?:每|\/)升/i.test(sentence);
-   if(!dateTime.time||(!explicitlyMmol&&Number(value[1])>35)){incomplete=true;continue;}
-   entries.push({type:"glucose",...dateTime,value:value[1],phase,voice:id});
+   if(!dateTime.time||!/^\d{1,2}(?:\.\d)?$/.test(value)||Number(value)<=0||(!explicitlyMmol&&Number(value)>35)){
+    incomplete=true;continue;
+   }
+   entries.push({type:"glucose",...dateTime,value,phase,voice:id});
    continue;
   }
-  const dateTime=when(sentence,stamp);
-  if(!dateTime.time){incomplete=true;continue;}
-  const pressure=sentence.match(/高压\s*(?:是|为|[:：])?\s*(\d{2,3})\s*[，,、\s]*低压\s*(?:是|为|[:：])?\s*(\d{2,3})/)
-   ||sentence.match(/血压\s*(?:测到|是|为|[:：])?\s*(\d{2,3})\s*(?:[\/、，,比]|与)\s*(\d{2,3})/);
-  const drugs=[...sentence.matchAll(/(?:吃了|服用了|服了)\s*([^\d，。！？、；]{1,25}?)\s*((?:\d+(?:\.\d+)?|半|[一二两三四五六七八九十])\s*(?:毫克|mg|片|粒|毫升|ml|克))/gi)];
+  const reversed=sentence.match(pressureReversed);
+  const pressure=sentence.match(pressureValues)||sentence.match(pressureRatio)||reversed;
   if(pressure){
-   const [,sys,dia]=pressure;
-   if(Number(sys)>Number(dia)&&Number(sys)<=350&&Number(dia)>=20&&Number(dia)<=250)
-    entries.push({type:"bp",...dateTime,sys,dia,voice:id});
+   const sys=number(pressure===reversed?pressure[2]:pressure[1]),dia=number(pressure===reversed?pressure[1]:pressure[2]);
+   const remainder=sentence.replace(pressure[0],"");
+   const dateTime=when(remainder,stamp);
+   if(!/(?:高压|低压|收缩压|舒张压)[\s,，:是为]*[0-9一二三四五六七八九十百]|血压[\s,，:是为]*[0-9一二三四五六七八九十百]/.test(remainder)&&
+      dateTime.time&&sys>dia&&sys<=350&&dia>=20&&dia<=250)
+    entries.push({type:"bp",...dateTime,sys:String(sys),dia:String(dia),voice:id});
    else incomplete=true;
-  }else if(/血压|高压|低压/.test(sentence))incomplete=true;
-  for(const [,drug,dose] of drugs)entries.push({type:"med",...dateTime,drug:drug.trim(),dose,state:"已服",voice:id});
-  if(/吃|服药|服用|服了/.test(sentence)&&drugs.length===0)incomplete=true;
+  }else if(pressureSpoken)incomplete=true;
+  if(medsSpoken){
+   const forward=sentence.match(drugFirst),reverse=sentence.match(doseFirst);
+   const match=forward||reverse;
+   if(!match){if(/药|服/.test(sentence))incomplete=true;continue;}
+   const [drug,dose]=forward?[match[1],match[2]]:[match[2],match[1]];
+   if(/^(?:面包|蛋糕|饼干|水果|苹果)$/.test(drug))continue;
+   const rest=sentence.replace(match[0],"");
+   const dateTime=when(rest,stamp);
+   if(!dateTime.time||/吃了|服用|服了/.test(rest)||/^(?:药|降压药|血压药|降糖药|这种药|那个药|降压片|药片)$/.test(drug)||
+      (reverse&&/^吃/.test(match[0])&&!/药|毫克|微克|mg/i.test(match[0]))){
+    incomplete=true;continue;
+   }
+   entries.push({type:"med",...dateTime,drug,dose,state:"已服",voice:id});
+  }
  }
  return {entries:entries.slice(0,30),incomplete:incomplete||entries.length>30};
 }
@@ -114,7 +158,7 @@ export async function transcribeCareVoice(db,env,id,today,wav,saveEntry,json){
     recordedDays.add(entry.date);
    }else parsed.incomplete=true;
   }
-  const state=saved?(parsed.incomplete?"partial":"saved"):"ignored";
+  const state=saved?(parsed.incomplete?"partial":"saved"):parsed.incomplete?"incomplete":"ignored";
   await db.prepare("UPDATE mama_voice_receipts SET state=?,entries=? WHERE id=?").bind(state,saved,id).run();
   return json({state,entries:saved,date:recordedDays.size===1?[...recordedDays][0]:undefined});
  }catch{

@@ -120,7 +120,7 @@ function showPublicRecords(){
  $("chatToggle").hidden=true;
  resetTextChat();
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=shared&v=audio-fallback";
+ trends.src="./care.html?home=1&mode=shared&v=voice-values";
  trends.hidden=false;
 }
 
@@ -132,7 +132,7 @@ function showPrivate(){
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=audio-fallback";
+ trends.src="./care.html?home=1&layout=inline&v=voice-values";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);

@@ -590,7 +590,9 @@ async function sendVoice(){
    $('reportDate').value=result.date||beijing().slice(0,10);
    await reload();
    msg(result.state==='partial'?'已填入听清的记录。':'已填入当天记录。');
-  }else msg('没有添加记录。');
+  }else if(result.state==='incomplete'){
+   msg('听到了一部分。请再说一次完整的数值，或药名和剂量。');
+  }else msg('没听到血压、血糖或用药记录。');
  }catch{
   $('retryVoiceUpload').hidden=!pendingVoiceUpload;
   msg(pendingVoiceUpload?'连接中断，可以重试。':'记录已处理，刷新后可以查看。');
@@ -930,7 +932,7 @@ run(async()=>{
  });
  await reload();
  if(!local){
-  const {setUpCareRecorder}=await import('./care-recorder.js?v=shared-entry');
+  const {setUpCareRecorder}=await import('./care-recorder.js?v=voice-values');
   setUpCareRecorder($('voiceRecord'),{
    onAudio:uploadVoice,onStatus:msg,onError:msg,
    canRecord:()=>{if(pendingVoiceUpload){msg('刚才的话还没转写，可以重试。');return false;}if(!vision){msg('语音暂不可用，可以手填。');return false;}return true;}
