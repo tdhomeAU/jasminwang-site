@@ -1,13 +1,14 @@
 import { morningTime, setupMorningMeditation } from "./morning.js?v=20261220-zheng-meditation";
 import { setupDashboard } from "./dashboard.js?v=20261201-trends";
 const $=id=>document.getElementById(id);
-const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),consent:$("consent"),chatArchiveItems:$("chatArchiveItems")};
+const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),chatArchiveItems:$("chatArchiveItems")};
 let role=null,active=null,pending=null,saving=false,audioContext=null;
 let recentRecords=[],recentArchive=[];
 const tz=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
 const calendarDate=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
 const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",month:"long",day:"numeric",weekday:"long"});
-let homeCareReady=false, voiceCareHandoff=null;
+let homeCareReady=false, voiceCareHandoff=null, homeCareJump="";
+let publicHome=true;
 let careVoiceMode=new URLSearchParams(location.search).has("careVoice");
 const greetedDayKey="mama_voice_greeted_day";
 let greetedDay="";
@@ -59,7 +60,6 @@ function openHomeChat(forCare){
 }
 
 async function init(){
- try{el.consent.checked=localStorage.getItem("mama_voice_consent_v2")==="yes";}catch{}
  const linkOptions=new URLSearchParams(location.hash.slice(1));
  const connection=linkOptions.get("connect");
  const invite=connection||linkOptions.get("family");
@@ -104,21 +104,24 @@ function revealHomeLayout(){
 
 function showPublicRecords(){
  role=null;
+ publicHome=true;
  revealHomeLayout();
+ $("chatPanel").hidden=false;
  $("chatToggle").hidden=true;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=shared&v=care-glucose-audio";
+ trends.src="./care.html?home=1&mode=shared&v=four-entry-home";
  trends.hidden=false;
 }
 
 function showPrivate(){
  role="member";
+ publicHome=false;
  revealHomeLayout();
  $("chatToggle").hidden=false;
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=care-glucose-audio";
+ trends.src="./care.html?home=1&layout=inline&v=four-entry-home";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);
@@ -268,6 +271,7 @@ function addTranscript(speaker,text){
  const div=document.createElement("div");div.style.padding="6px 0";
  div.textContent=(speaker==="user"?"你：":"小棉袄：")+text;
  if(el.conversation.dataset.empty==="true"){el.conversation.replaceChildren();el.conversation.dataset.empty="false";}
+ $("wordsSection").hidden=false;
  el.conversation.prepend(div);
  while(el.conversation.children.length>8)el.conversation.lastChild.remove();
 }
@@ -306,7 +310,7 @@ function completeCareSpeech(entry){
 }
 function handleSpeech(text){
  addTranscript("user",text);
- if(role!=="member")return;
+ if(publicHome||role!=="member")return;
  if(/^(?:好|嗯|好的)?(?:确认记录|确认保存|可以保存|保存吧|就这样保存)/.test(text)&&pending){savePending();return;}
  if(/^(?:取消记录|不要保存|不保存)/.test(text)&&pending){pending=null;el.pending.hidden=true;status("已取消待保存内容。");return;}
  if(careVoiceMode){
@@ -343,9 +347,9 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
  clearTimeout(ctx.handshakeTimer);clearTimeout(ctx.disconnectTimer);ctx.controller.abort();
  ctx.stream?.getTracks().forEach(t=>t.stop());
  ctx.channels.forEach(c=>{try{c.close();}catch{}});
- ctx.peer.close();el.audio.srcObject=null;el.audio.pause();
+ ctx.peer.close();el.audio.srcObject=null;el.audio.pause();el.audio.hidden=true;
  audioContext?.suspend().catch(()=>{});
- el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;
+ el.start.disabled=false;el.start.setAttribute("aria-busy","false");el.stop.disabled=true;el.stop.hidden=true;
  $("dailyChat").textContent="和小棉袄聊天";
  $("familyVoiceIdentity").hidden=true;
  status(message,bad);
@@ -353,7 +357,6 @@ function stopVoice(message="聊天结束了，明天再来聊也可以。",bad=f
 }
 async function startVoice(){
  if(active)return;
- if(!careVoiceMode&&!el.consent.checked){status("请先勾选上方的知情说明，再开始语音。",true);el.consent.focus();return;}
  // Unlock the phone's audio output during the same tap that starts the call.
  let audioUnlock=null;
  try{
@@ -364,10 +367,16 @@ async function startVoice(){
   }
  }catch(error){console.info("Web Audio output unlock unavailable",error?.name);}
  await initialSession;
- if(role!=="member"){status("请从家庭专属链接打开。",true);return;}
- if(!careVoiceMode){try{localStorage.setItem("mama_voice_consent_v2","yes");}catch{}}
+ if(!publicHome&&role!=="member"){status("请从家庭专属链接打开。",true);return;}
+ if(publicHome){
+  status("正在连接…");
+  try{
+   const session=await api("auth");
+   role=session.authenticated?session.role:(await api("auth","POST",{action:"guest",consent:true})).role;
+  }catch(error){status(error.message||"暂时连不上聊天",true);return;}
+ }
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status("当前浏览器不支持实时语音，请用最新版手机浏览器。",true);return;}
- el.start.disabled=true;el.stop.disabled=false;el.start.setAttribute("aria-busy","true");status("正在申请麦克风并连接语音…");
+ el.start.disabled=true;el.stop.disabled=false;el.stop.hidden=false;el.start.setAttribute("aria-busy","true");status("正在申请麦克风并连接语音…");
   const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,timeout:null,audioUnlock};
  active=ctx;const pc=ctx.peer;
  $("dailyChat").textContent="通话中";
@@ -424,7 +433,7 @@ async function startVoice(){
    }
    if(evt.type==="response.audio.done"&&!ctx.userSpeaking){
     if(!ctx.audioTrack)status("收到语音回复，但手机没有接到播放声音。请点下方播放器的播放键，或检查媒体音量。",true);
-    else if(el.audio.paused||audioContext?.state==="suspended")status("小棉袄的语音回复准备好了，请点下方播放器播放。",true);
+    else if(el.audio.paused||audioContext?.state==="suspended"){el.audio.hidden=false;status("请点播放键听回复。",true);}
     else status("小棉袄刚才用语音回答了。你可以接着说。");
    }
   if(evt.type==="error"){
@@ -471,7 +480,7 @@ async function startVoice(){
   const greeting=greetingFor();
   if(greetedDay!==greeting.day)ctx.greeting=greeting;
   let memory="";
-  if(role==="member"){
+  if(!publicHome&&role==="member"){
    const records=recentRecords.filter(r=>!r.content?.care&&["vitals","feeling","daily_note","medication_taken","medication_missed"].includes(r.kind))
     .slice(0,5).map(r=>"（"+tz.format(new Date(r.created_at))+"）"+(r.content?.text||"")).join("；").slice(0,700);
    const archive=archiveContext(recentArchive,greeting.day);
@@ -491,7 +500,7 @@ async function startVoice(){
    ctx.audioTrack=event.track;
   const stream=new MediaStream([event.track]);el.audio.srcObject=stream;
    Promise.resolve(ctx.audioUnlock).then(()=>el.audio.play()).catch(()=>{
-    if(active===ctx)status("手机暂时没有自动播放语音。请点下方播放器的播放键听回复。",true);
+    if(active===ctx){el.audio.hidden=false;status("请点播放键听回复。",true);}
    });
  };
  pc.onconnectionstatechange=()=>{
@@ -543,13 +552,13 @@ async function startVoice(){
  }
 }
 const meditation = setupMorningMeditation({onCheckIn(day){dashboard.checkIn(day);}});
-const dashboard = setupDashboard({api,meditation,isMember:()=>role==="member",onRecord:refresh});
+const dashboard = setupDashboard({api,meditation,isMember:()=>role==="member"&&!publicHome,onRecord:refresh});
 renderDailyWelcome();
 dashboard.render();
 function refreshHome(){
  renderDailyWelcome();
  dashboard.render();
- if(role==="member")dashboard.syncMeditation();
+ if(!publicHome&&role==="member")dashboard.syncMeditation();
 }
 window.addEventListener("pageshow",refreshHome);
 window.addEventListener("focus",refreshHome);
@@ -585,6 +594,16 @@ $("backToHomeCare").addEventListener("click",()=>{
  closeHomeChat();
  $("homeCareTrends").scrollIntoView({block:"start"});
 });
+for(const shortcut of document.querySelectorAll("[data-care-jump]")){
+ shortcut.addEventListener("click",()=>{
+  const target=shortcut.dataset.careJump;
+  if(homeCareReady)sendHomeCare("mama:jumpCare",target);
+  else{
+   homeCareJump=target;
+   $("healthRecords").scrollIntoView({block:"start"});
+  }
+ });
+}
 window.addEventListener("message",event=>{
  const trends=$("homeCareTrends");
  if(event.origin!==location.origin||event.source!==trends.contentWindow)return;
@@ -597,6 +616,10 @@ window.addEventListener("message",event=>{
  }
  if(type==="mama:careReady"){
   homeCareReady=true;
+  if(homeCareJump){
+   sendHomeCare("mama:jumpCare",homeCareJump);
+   homeCareJump="";
+  }
   if(voiceCareHandoff){
    sendHomeCare("mama:editVoiceDraft",voiceCareHandoff);
    voiceCareHandoff=null;

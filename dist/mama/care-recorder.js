@@ -33,7 +33,7 @@ async function wavFromRecording(blob){
 
 export function setUpCareRecorder(button,{onAudio,onStatus,onError,canRecord}){
  let current=null,starting=false;
- const defaultLabel="语音填写";
+ const defaultLabel="语音录入";
  async function toggle(){
   if(current?.recorder.state==="recording"){current.recorder.stop();return;}
   if(starting||current||!canRecord())return;

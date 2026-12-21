@@ -126,21 +126,29 @@ body.home #chart:has(svg){min-height:95px}
 body.home #report .row h2{font-size:20px}
 @media(max-width:420px){.week-table td:nth-child(2){font-size:17px}.week-table tbody th small,.week-table td:last-child{font-size:12px}}
 @media print{#readSummary,.screen{display:none!important}}
+#actions,#report{scroll-margin-top:12px}
+#recordEntryTitle{font-size:22px;margin:0 0 9px}
+.record-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.record-tools button{background:#fff;border:1px solid #dfbfcc;color:#7b2f4a;font-size:17px;min-height:48px;padding:8px}
+body.home #actions .entry-points{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-height:52px}
+#voiceProvider{margin:6px 0 0}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
 <h1>健康记录</h1>
 <p id="mode" class="hint"></p>
 <div id="msg" role="status"></div>
-<div id="actions" hidden>
+<section id="actions" hidden aria-labelledby="recordEntryTitle">
+<h2 id="recordEntryTitle">记录</h2>
 <div class="entry-points">
  <button id="bp">记血压</button><button id="med">记用药</button><button id="glucose">记血糖</button>
- <button id="pick">拍照记录</button><button id="voiceRecord" aria-pressed="false">语音填写</button>
 </div>
+<div class="record-tools"><button id="pick" type="button">拍照录入</button><button id="voiceRecord" type="button" aria-pressed="false">语音录入</button></div>
 <input hidden type="file" accept="image/*" id="file">
 <p id="voiceProvider" class="fine" hidden>语音由阿里云转写</p>
 <button id="retryVoiceUpload" hidden>重试</button>
-</div>
+</section>
 <section hidden id="review">
 <h2 id="photoTitle">核对照片</h2>
 <div id="picture"><img id="preview" alt="待核对照片，点击放大"></div>
@@ -148,7 +156,7 @@ body.home #report .row h2{font-size:20px}
 <button id="send" class="primary">上传照片</button>
 <div id="tools" hidden>
 <p id="count" class="hint"></p><div id="drafts"></div>
-<div class="grid"><button id="extraBP">补一条血压</button><button id="extraMed">补一条用药</button></div>
+<div class="grid"><button id="extraBP">补血压</button><button id="extraMed">补用药</button><button id="extraGlucose">补血糖</button></div>
 <button id="finish" style="margin-top:10px">核对结束，删除照片和草稿</button>
 </div>
 <button id="close" style="margin-top:8px">收起</button>
@@ -174,7 +182,7 @@ body.home #report .row h2{font-size:20px}
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
-<div class="row day-heading"><h2 id="reportTitle">当天记录</h2><input class="screen" type="date" id="reportDate" aria-label="记录日期"></div>
+<div class="row day-heading"><h2 id="reportTitle">身体情况</h2><input class="screen" type="date" id="reportDate" aria-label="记录日期"></div>
 <h3 class="print-date" id="range"></h3>
 <section id="keySummary" aria-labelledby="keyTitle">
  <div class="row"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button></div>
@@ -218,6 +226,7 @@ if(home){
   if(event.origin!==location.origin||event.source!==parent)return;
   const {type,data}=event.data||{};
   if(type==='mama:refreshCare')run(reload);
+  if(type==='mama:jumpCare'&&['actions','report'].includes(data))$(data).scrollIntoView({block:'start'});
   if(type==='mama:editVoiceDraft'&&['bp','med'].includes(data?.type)){
    edit(data.type,data);
    for(const field of ['date','time'])if(!data[field])fields[field].value='';
@@ -375,7 +384,9 @@ function showPhoto(p,saved){
  $('explain').textContent=vision&&!p.drafts?'上传后由阿里云识别，核对后再入表。':!p.drafts?'保存后可对照照片填写。':'';
  $('explain').hidden=!$('explain').textContent;
  $('send').hidden=saved&&(!vision||!!p.drafts);
- $('send').textContent=vision?(saved?'重新识别':'上传并识别'):'保存照片';
+ $('send').textContent=vision?(saved?'重新识别':'上传并识别'):shared?'对照填写':'保存照片';
+ $('finish').hidden=shared;
+ $('close').textContent=shared&&saved?'完成':'收起';
  $('tools').hidden=!saved;buttons();$('review').scrollIntoView();
 }
 $('preview').onclick=()=>$('preview').classList.toggle('zoom');
@@ -392,6 +403,16 @@ function buttons(){
  });
 }
 bind('send',async()=>{
+ if(shared){
+  if(!vision){showPhoto(photo,true);return;}
+  msg('正在识别照片…');
+  const result=await api('POST',{id:photo.id,image:photo.image,consent:true});
+  photo.drafts=result.drafts;
+  photo.done=result.done;
+  showPhoto(photo,true);
+  msg(result.drafts.length?'请对照照片核对。':'没能读出记录，可以对照填写。');
+  return;
+ }
  if(!photo.saved){
   if(local)await cache('add',photo);else await api('POST',{id:photo.id,image:photo.image});
   showPhoto(photo,true);await reload();msg('照片已保存，可以稍后核对。');
@@ -405,6 +426,7 @@ bind('send',async()=>{
  }
 });
 bind('extraBP',()=>edit('bp',{},photo.id));bind('extraMed',()=>edit('med',{},photo.id));
+bind('extraGlucose',()=>edit('glucose',{},photo.id));
 function closePhoto(){photo=null;$('review').hidden=form.hidden=true;$('preview').removeAttribute('src')}
 bind('close',closePhoto);
 async function remove(id,photo=false){if(local)await cache('delete',id);else await api('DELETE',{id,photo})}
@@ -841,8 +863,7 @@ bind('refresh',reload);
 $('reportDate').value=$('reportDate').max=beijing().slice(0,10);
 $('reportDate').onchange=()=>{if(!$('reportDate').value)$('reportDate').value=beijing().slice(0,10);return run(reload)};
 $('back').hidden=local;
-$('voiceRecord').hidden=shared||(local&&!demo);
-$('pick').hidden=shared;
+$('voiceRecord').hidden=local&&!demo;
 if(demo)$('voiceRecord').onclick=()=>msg('家庭版可在这里直接录一条语音。');
 $('mode').textContent=demo?'效果预览 · 下方为虚构示例，可切换日期范围。':local?'本机版 · 仅保存在当前浏览器，不同步。清理浏览器会丢失记录，请定期导出。':'家庭测试版 · 仅用虚构资料。记录由家庭成员共享，暂不上传真实病历。';
 run(async()=>{
@@ -853,11 +874,11 @@ run(async()=>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error('浏览器不支持本地保存'));
  });
  await reload();
- if(!local&&!shared){
-  const {setUpCareRecorder}=await import('./care-recorder.js?v=2');
+ if(!local){
+  const {setUpCareRecorder}=await import('./care-recorder.js?v=shared-entry');
   setUpCareRecorder($('voiceRecord'),{
    onAudio:uploadVoice,onStatus:msg,onError:msg,
-   canRecord:()=>{if(pendingVoiceUpload){msg('刚才的话还没转写，可以重试。');return false;}return true;}
+   canRecord:()=>{if(pendingVoiceUpload){msg('刚才的话还没转写，可以重试。');return false;}if(!vision){msg('语音暂不可用，可以手填。');return false;}return true;}
   });
  }
  tellHome('mama:careReady');
