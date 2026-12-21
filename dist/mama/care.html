@@ -292,7 +292,7 @@ const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
-let speechText='',summaryDate='',summaryTimer,summarySession=null,useSummaryFile=false;
+let speechText='',summaryDate='',summaryTimer,summarySession=null,summaryBuffers=null,useSummaryFile=false;
 let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
@@ -999,24 +999,25 @@ function renderKeySummary(weeklyBloodPressure,glucose,end,highlights){
  if(highlights){
   for(const {label,detail,spoken:audio} of highlights)add(label,detail,audio);
  }else{
- if(high){
-  add('优先留意',readingLabel(high)+'。',high.date.slice(5).replace('-', '月')+'日'+high.time+'测到，高压'+high.sys+'，低压'+high.dia+'。');
- }
- if(peak)add('当天最高血压',peak.sys+' / '+peak.dia+' mmHg · '+peak.time,peak.time+'，高压'+peak.sys+'，低压'+peak.dia+'。');
- const lead=$('patternRows').querySelector('.week-lead')?.textContent;
- if(lead)add('七天血压',lead);
- const last=glucose.today.at(-1);
- if(last){
-  const label=glucosePhases[last.phase]||'未标时段';
-  add('当天最近血糖',Number(last.value).toFixed(1)+' mmol/L · '+label+' '+last.time,label+last.time+'，'+Number(last.value).toFixed(1)+'毫摩尔每升。');
- }
- const summaries=glucose.averages.filter(group=>group.count).map(group=>group.label+' '+group.average.toFixed(1));
- if(summaries.length)add('七天血糖均值',summaries.join('，')+' mmol/L',summaries.join('，')+'，单位是毫摩尔每升。');
- }
+  if(high){
+   add('优先留意',readingLabel(high)+'。',high.date.slice(5).replace('-', '月')+'日'+high.time+'测到，高压'+high.sys+'，低压'+high.dia+'。');
+  }
+  if(peak)add('当天最高血压',peak.sys+' / '+peak.dia+' mmHg · '+peak.time,peak.time+'，高压'+peak.sys+'，低压'+peak.dia+'。');
+  const lead=$('patternRows').querySelector('.week-lead')?.textContent;
+  if(lead)add('七天血压',lead);
+  const last=glucose.today.at(-1);
+  if(last){
+   const label=glucosePhases[last.phase]||'未标时段';
+   add('当天最近血糖',Number(last.value).toFixed(1)+' mmol/L · '+label+' '+last.time,label+last.time+'，'+Number(last.value).toFixed(1)+'毫摩尔每升。');
+  }
+  const summaries=glucose.averages.filter(group=>group.count).map(group=>group.label+' '+group.average.toFixed(1));
+  if(summaries.length)add('七天血糖均值',summaries.join('，')+' mmol/L',summaries.join('，')+'，单位是毫摩尔每升。');
+  }
  if(!spoken.length)add('暂无重点记录','添加记录后，这里会显示重点。');
  const next=spoken.join(' ');
  if(shared&&(next!==speechText||end!==summaryDate)){
   stopSummaryAudio();
+  summaryBuffers=null;
   $('summaryAudio').removeAttribute('src');
   $('summaryAudio').load();
  }
@@ -1049,38 +1050,50 @@ async function playSummaryStream(url,Context){
  const context=new Context(),controller=new AbortController();
  const session={context,controller,endTimer:null};
  summarySession=session;
+ let next=0;
+ function queue(sound){
+  const source=context.createBufferSource();
+  source.buffer=sound;
+  source.connect(context.destination);
+  if(!next){clearTimeout(summaryTimer);summaryStatus();}
+  if(!next||next<context.currentTime+0.015)next=context.currentTime+0.12;
+  source.start(next);
+  next+=sound.duration;
+ }
  try{
   await context.resume();
-  const response=await fetch(url+'&stream=1',{signal:controller.signal});
-  if(!response.ok||!response.body)throw Error('Audio unavailable');
-  const reader=response.body.getReader();
-  let next=0,tail=null;
-  for(;;){
-   const {value,done}=await reader.read();
-   if(summarySession!==session)return;
-   if(done)break;
-   let bytes=value;
-   if(tail!==null){
-    bytes=new Uint8Array(value.length+1);
-    bytes[0]=tail;
-    bytes.set(value,1);
+  if(summarySession!==session)return;
+  if(summaryBuffers){
+   for(const sound of summaryBuffers)queue(sound);
+  }else{
+   const response=await fetch(url+'&stream=1',{signal:controller.signal});
+   if(!response.ok||!response.body)throw Error('Audio unavailable');
+   const reader=response.body.getReader();
+   const completed=[];
+   let tail=null;
+   for(;;){
+    const {value,done}=await reader.read();
+    if(summarySession!==session)return;
+    if(done)break;
+    let bytes=value;
+    if(tail!==null){
+     bytes=new Uint8Array(value.length+1);
+     bytes[0]=tail;
+     bytes.set(value,1);
+    }
+    tail=bytes.length%2?bytes.at(-1):null;
+    const samples=Math.floor(bytes.length/2);
+    if(!samples)continue;
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const sound=context.createBuffer(1,samples,24000);
+    const channel=sound.getChannelData(0);
+    for(let i=0;i<samples;i++)channel[i]=view.getInt16(i*2,true)/32768;
+    queue(sound);
+    completed.push(sound);
    }
-   tail=bytes.length%2?bytes.at(-1):null;
-   const samples=Math.floor(bytes.length/2);
-   if(!samples)continue;
-   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-   const sound=context.createBuffer(1,samples,24000);
-   const channel=sound.getChannelData(0);
-   for(let i=0;i<samples;i++)channel[i]=view.getInt16(i*2,true)/32768;
-   const source=context.createBufferSource();
-   source.buffer=sound;
-   source.connect(context.destination);
-   if(!next){clearTimeout(summaryTimer);summaryStatus();}
-   if(next<context.currentTime+0.015)next=context.currentTime+0.12;
-   source.start(next);
-   next+=sound.duration;
+   if(!next||tail!==null)throw Error('Incomplete summary audio');
+   summaryBuffers=completed;
   }
-  if(!next||tail!==null)throw Error('Incomplete summary audio');
   session.endTimer=setTimeout(()=>{
    if(summarySession===session)stopSummaryAudio();
   },Math.max(0,(next-context.currentTime)*1000)+100);
