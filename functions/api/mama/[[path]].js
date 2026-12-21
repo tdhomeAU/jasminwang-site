@@ -217,7 +217,7 @@ async function recordRecords({request,env},method,role){
     }
     return json({latest,habits});
    }
-   const rows=await env.MAMA_DB.prepare("SELECT id,kind,content,created_at FROM mama_health_records ORDER BY created_at DESC LIMIT 100").all();
+   const rows=await env.MAMA_DB.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE json_extract(content,'$.deletedAt') IS NULL ORDER BY created_at DESC LIMIT 100").all();
    return json({records:(rows.results||[]).map(r=>({...r,content:JSON.parse(r.content)}))});
   }catch{return json({error:"记录尚不可读取"},503);}
  }
@@ -437,7 +437,7 @@ async function photoDrafts(db,id,drafts){
  const dates=entries.map(([stamp])=>stamp).filter(Boolean).sort();
  const done=new Set();
  if(dates.length){
-  const {results}=await db.prepare("SELECT created_at,content FROM mama_health_records WHERE created_at BETWEEN ? AND ? AND json_extract(content,'$.care')=1")
+  const {results}=await db.prepare("SELECT created_at,content FROM mama_health_records WHERE created_at BETWEEN ? AND ? AND json_extract(content,'$.care')=1 AND json_extract(content,'$.deletedAt') IS NULL")
    .bind(dates[0],dates.at(-1)).all();
   const saved=new Set(results.map(row=>{
    const data=JSON.parse(row.content);
@@ -453,12 +453,18 @@ async function photoDrafts(db,id,drafts){
 async function readCareRows(db,end,days){
  const until=Date.parse(end+"T00:00:00+08:00")+86400000;
  if(!Number.isFinite(until)||new Date(until-86400000+28800000).toISOString().slice(0,10)!==end)return null;
- const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed','glucose') AND created_at>=? AND created_at<? ORDER BY created_at")
+ const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed','glucose') AND created_at>=? AND created_at<? AND json_extract(content,'$.deletedAt') IS NULL ORDER BY created_at")
   .bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
  return rows.results.map(row=>({...row,content:JSON.parse(row.content)}));
 }
 
-function publicCareRecord(row){
+const careRowId=/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/;
+const canChangeCareRow=row=>Boolean(row.content.care&&Object.hasOwn(careEntryFields,row.content.entry?.type)&&careRowId.test(row.id));
+async function careChangeToken(row,secret){
+ const current=JSON.stringify(["shared-care-change",row.id,row.kind,row.created_at,row.content]);
+ return row.id+"."+await sign(current,secret);
+}
+async function publicCareRecord(row,secret){
  const {entry,systolic,diastolic,value,source}=row.content;
  const fields=entry
   ?entry.type==="bp"
@@ -467,10 +473,45 @@ function publicCareRecord(row){
     ?{type:"glucose",date:entry.date,time:entry.time,value:entry.value,phase:entry.phase}
     :{type:"med",date:entry.date,time:entry.time,drug:entry.drug,dose:entry.dose,state:entry.state}
   :null;
- // Never publish original notes, source photos, voice material or record identifiers.
+ // Only the structured readings and their versioned edit token are public.
  const content=fields?{entry:fields}:row.kind==="glucose"?{value}:{systolic,diastolic};
  if(source==="public_manual")content.source="public_manual";
- return {kind:row.kind,created_at:row.created_at,content};
+ const change=canChangeCareRow(row)?await careChangeToken(row,secret):undefined;
+ return {kind:row.kind,created_at:row.created_at,content,change};
+}
+
+async function mutatePublicCare(request,env,body){
+ const {action,change,entry}=body;
+ const bad=()=>json({error:"请核对时间和记录内容"},400);
+ const conflict=()=>json({error:"这条记录已变动，请刷新后再试"},409);
+ if(!["edit","delete","restore"].includes(action)||typeof change!=="string")return bad();
+ const [id,signature,...extra]=change.split(".");
+ if(extra.length||!careRowId.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(signature||""))return bad();
+ const db=env.MAMA_DB;
+ const raw=await db.prepare("SELECT id,kind,created_at,content FROM mama_health_records WHERE id=?").bind(id).first();
+ if(!raw)return conflict();
+ const row={...raw,content:JSON.parse(raw.content)};
+ if(!canChangeCareRow(row)||Boolean(row.content.deletedAt)!==(action==="restore")||
+    !byteEqual(enc.encode(change),enc.encode(await careChangeToken(row,env.MAMA_SESSION_SECRET))))return conflict();
+ if(action==="edit"&&(!entry||entry.type!==row.content.entry.type||!validPublicEntry(entry)))return bad();
+ if(!await takePublicCareWriteSlot(db,request,env.MAMA_SESSION_SECRET,"edit",20,100))
+  return json({error:"操作太频繁，请稍后再试"},429);
+ if(action==="edit"){
+  const updated=await saveCareEntry(db,id,{...row.content.entry,...entry},true,row.content.source,{raw,row});
+  return !updated?bad():updated.conflict?conflict():updated.duplicate
+   ?json({error:"当天同一时间已有相同记录"},409):json({ok:true});
+ }
+ const updated={...row.content,editRevision:crypto.randomUUID()};
+ if(action==="delete")updated.deletedAt=new Date().toISOString();
+ else delete updated.deletedAt;
+ const result=await db.prepare(`UPDATE mama_health_records SET content=? WHERE id=? AND content=? AND created_at=?
+  AND (?='delete' OR NOT EXISTS (SELECT 1 FROM mama_health_records
+   WHERE id<>? AND kind=? AND created_at=? AND json_extract(content,'$.careKey')=?
+     AND json_extract(content,'$.deletedAt') IS NULL))`)
+  .bind(JSON.stringify(updated),id,raw.content,row.created_at,action,id,row.kind,row.created_at,row.content.careKey??careKey(row.content.entry)).run();
+ if(!result.meta.changes)return action==="restore"
+  ?json({error:"这条记录已变动，或已有相同记录"},409):conflict();
+ return json({ok:true,...(action==="delete"?{undo:await careChangeToken({...row,content:updated},env.MAMA_SESSION_SECRET)}:{})});
 }
 
 async function takePublicCareWriteSlot(db,request,secret,category="manual",hourLimit=20,dayLimit=160){
@@ -662,12 +703,13 @@ async function publicCare({request,env},method){
   const end=url.searchParams.get("end")||today;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(end)||end>today)return bad();
   const records=await readCareRows(db,end,7);
-  return records?json({records:records.map(publicCareRecord),highlights:buildMamaHighlights(records,end),vision,photos:[]}):bad();
+  return records?json({records:await Promise.all(records.map(row=>publicCareRecord(row,env.MAMA_SESSION_SECRET))),highlights:buildMamaHighlights(records,end),vision,photos:[]}):bad();
  }
  if(method!=="POST")return json({error:"首页可以添加记录"},405);
  if(Number(request.headers.get("Content-Length"))>1300000)return bad();
  const b=await getBody(request,1300000).catch(()=>null);
- if(!b||!/^care-[a-f0-9-]{36}(?:-\d{1,3})?$/.test(b.id))return bad();
+ if(b?.action)return mutatePublicCare(request,env,b);
+ if(!b||!careRowId.test(b.id))return bad();
  if(b.image||b.wav){
   if(!vision)return json({error:"识别暂不可用，可以手填"},503);
   if(!/^care-[a-f0-9-]{36}$/.test(b.id)||Boolean(b.image)===Boolean(b.wav))return bad();
@@ -683,9 +725,7 @@ async function publicCare({request,env},method){
  }
  if(b.confirmed!==true||b.replace)return bad();
  const x=b.entry;
- if(!x||!["bp","med","glucose"].includes(x.type))return bad();
- const allowed=[...careEntryCommon,...careEntryFields[x.type]];
- if(Object.keys(x).some(key=>!allowed.includes(key))||Object.values(x).some(value=>typeof value!=="string"||value.length>100))return bad();
+ if(!validPublicEntry(x))return bad();
  if(await db.prepare("SELECT id FROM mama_health_records WHERE id=? AND json_extract(content,'$.source')='public_manual'").bind(b.id).first())
   return json({ok:true,duplicate:true});
  if(!await takePublicCareWriteSlot(db,request,env.MAMA_SESSION_SECRET))return json({error:"记录太频繁，请稍后再试"},429);
@@ -751,7 +791,12 @@ async function care({request,env},method,role){
 
 const careEntryCommon=["type","date","time"];
 const careEntryFields={bp:["sys","dia"],med:["drug","dose","state"],glucose:["value","phase"]};
-async function saveCareEntry(db,id,x,replace=false,source=""){
+function validPublicEntry(entry){
+ if(!entry||!Object.hasOwn(careEntryFields,entry.type))return false;
+ const fields=[...careEntryCommon,...careEntryFields[entry.type]];
+ return Object.entries(entry).every(([key,value])=>fields.includes(key)&&typeof value==="string"&&value.length<=100);
+}
+async function saveCareEntry(db,id,x,replace=false,source="",snapshot=null){
  if(!x||!Object.hasOwn(careEntryFields,x.type))return null;
  const keys=[...careEntryCommon,...careEntryFields[x.type],"context","symptom","note","photo","voice"];
  if(x.type==="bp")keys.push("pulse");
@@ -774,17 +819,29 @@ async function saveCareEntry(db,id,x,replace=false,source=""){
  if(!payload)return null;
  const key=careKey(x);
  Object.assign(payload,{care:true,careKey:key,entry:x,source:source||(x.photo?"photo_checked":x.voice?"voice":"manual")});
+ if(snapshot){
+  const {raw,row}=snapshot;
+  const changed={...row.content,...payload,editRevision:crypto.randomUUID()};
+  const updated=await db.prepare(`UPDATE mama_health_records SET kind=?,content=?,created_at=?
+   WHERE id=? AND content=? AND created_at=? AND NOT EXISTS (
+    SELECT 1 FROM mama_health_records WHERE id<>? AND created_at=? AND kind=? AND json_extract(content,'$.careKey')=?
+     AND json_extract(content,'$.deletedAt') IS NULL
+   )`).bind(kind,JSON.stringify(changed),stamp,id,raw.content,row.created_at,id,stamp,kind,key).run();
+  if(updated.meta.changes)return {ok:true};
+  const current=await db.prepare("SELECT content,created_at FROM mama_health_records WHERE id=?").bind(id).first();
+  return current?.content===raw.content&&current.created_at===row.created_at?{duplicate:true}:{conflict:true};
+ }
  // One write statement prevents duplicate inserts from simultaneous confirmations.
  if(replace){
   const updated=await db.prepare(`UPDATE mama_health_records SET kind=?,content=?,created_at=?
-   WHERE id=? AND json_extract(content,'$.care')=1 AND NOT EXISTS (
-    SELECT 1 FROM mama_health_records WHERE id<>? AND created_at=? AND kind=? AND json_extract(content,'$.careKey')=?
+   WHERE id=? AND json_extract(content,'$.care')=1 AND json_extract(content,'$.deletedAt') IS NULL AND NOT EXISTS (
+    SELECT 1 FROM mama_health_records WHERE id<>? AND created_at=? AND kind=? AND json_extract(content,'$.careKey')=? AND json_extract(content,'$.deletedAt') IS NULL
    )`).bind(kind,JSON.stringify(payload),stamp,id,id,stamp,kind,key).run();
   return {ok:true,duplicate:!updated.meta.changes};
  }
  const saved=await db.prepare(`INSERT OR IGNORE INTO mama_health_records(id,kind,content,created_at)
   SELECT ?,?,?,? WHERE NOT EXISTS (
-   SELECT 1 FROM mama_health_records WHERE created_at=? AND kind=? AND json_extract(content,'$.careKey')=?
+   SELECT 1 FROM mama_health_records WHERE created_at=? AND kind=? AND json_extract(content,'$.careKey')=? AND json_extract(content,'$.deletedAt') IS NULL
   )`).bind(id,kind,JSON.stringify(payload),stamp,stamp,kind,key).run();
  return {ok:true,duplicate:!saved.meta.changes};
 }

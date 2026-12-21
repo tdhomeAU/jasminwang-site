@@ -165,6 +165,10 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 #comparePeaks tbody th{font-weight:600;white-space:nowrap;font-size:15px}
 #comparePeaks .compare-peak{color:#912b50;font-size:18px;font-weight:750;white-space:nowrap}
 #comparePeaks td{font-size:15px}
+.record-actions{display:flex;gap:7px;flex-wrap:wrap;margin:3px 0 1px}
+.record-actions button,#undoDelete{min-height:44px;padding:5px 10px;font-size:16px}
+.record-actions .remove-record{background:#fff;border:1px solid #e9cdd5;color:#8d304e}
+#undoNotice{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:10px;background:#f8edf2;padding:6px 10px;margin:8px 0;scroll-margin-top:12px}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -215,6 +219,7 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
 <div class="row day-heading"><h2 id="reportTitle">身体情况</h2><input class="screen" type="date" id="reportDate" aria-label="记录日期"></div>
+<div id="undoNotice" class="screen" hidden><span role="status" id="undoMessage"></span><button type="button" id="undoDelete">撤销删除</button></div>
 <h3 class="print-date" id="range"></h3>
 <section id="keySummary" aria-labelledby="keyTitle">
  <div class="row"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button></div>
@@ -295,6 +300,8 @@ const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
 let speechText='',summaryDate='',summaryTimer,summarySession=null,summaryBuffers=null,useSummaryFile=false;
 let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
+let editingRecord=null;
+const deletedRecords=[];
 async function api(method='GET',body,query=''){
  const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
  const res=await fetch(endpoint+query,{method,credentials:shared?'omit':'same-origin',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body),cache:'no-store'});
@@ -317,8 +324,9 @@ async function run(fn){
 function bind(id,fn){$(id).onclick=()=>run(fn)}
 function normalize(r){
  const c=r.content,t=beijing(Date.parse(r.created_at));
- if(r.kind==='glucose')return {id:r.id,webEntry:c.source==='public_manual',...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:'glucose',value:c.value})};
- return {id:r.id,webEntry:c.source==='public_manual',...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
+ const meta={id:r.id,change:r.change,webEntry:c.source==='public_manual'};
+ if(r.kind==='glucose')return {...meta,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:'glucose',value:c.value})};
+ return {...meta,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
 }
 async function reload(){
  $('report').querySelector('#csv').disabled=true;
@@ -366,10 +374,11 @@ async function reload(){
 }
 function edit(type,x={},source='',id=uid(),replace=false){
  form.reset();kind=type;attached=source;entryID=id;replaceEntry=replace;
+ editingRecord=replace?x:null;
  $('deleteEntry').hidden=!replace||Boolean(x.sample);
  voiceDraft=x.voice;
  const headings={bp:'记血压',med:'记用药',glucose:'记血糖'};
- $('heading').textContent=(source?'对照照片核实 · ':'')+headings[type];
+ $('heading').textContent=replace?headings[type].replace('记','修改'):(source?'对照照片核实 · ':'')+headings[type];
  for(const [key,hide] of [['pressure',type!=='bp'],['medicine',type!=='med'],['glucoseFields',type!=='glucose']]){
   $(key).hidden=hide;$(key).querySelectorAll('input,select').forEach(e=>e.disabled=hide);
  }
@@ -383,10 +392,30 @@ function edit(type,x={},source='',id=uid(),replace=false){
 }
 bind('bp',()=>edit('bp'));bind('med',()=>edit('med'));bind('glucose',()=>edit('glucose'));
 bind('cancel',()=>form.hidden=true);
-bind('deleteEntry',async()=>{
- if(!replaceEntry||!confirm('删除这条记录？'))return;
- await remove(entryID);
+function showUndo(message,focus=false){
+ const notice=$('undoNotice');
+ notice.hidden=!message;
+ $('undoMessage').textContent=message||'';
+ $('undoDelete').hidden=!deletedRecords.length;
+ if(focus)notice.scrollIntoView({block:'start'});
+}
+async function deleteRecord(row){
+ if(!row||!confirm('删除 '+row.date+' '+row.time+' 的记录？\n'+describe(row)))return;
+ if(shared){
+  const {undo}=await api('POST',{action:'delete',change:row.change});
+  deletedRecords.push({undo,time:row.time});
+ }else await remove(row.id);
  form.hidden=true;
+ if(shared)showUndo('已删除 '+row.time+' 的记录。',true);
+ await reload();
+}
+bind('deleteEntry',()=>deleteRecord(editingRecord));
+bind('undoDelete',async()=>{
+ const record=deletedRecords.at(-1);
+ if(!record)return;
+ await api('POST',{action:'restore',change:record.undo});
+ deletedRecords.pop();
+ showUndo('已恢复 '+record.time+' 的记录。');
  await reload();
 });
 form.onsubmit=e=>{
@@ -405,6 +434,9 @@ form.onsubmit=e=>{
    if(replaceEntry)await cache('put',{id:entryID,...x});
    else if(!duplicate)await cache('add',{id:entryID,...x});
    saved=!duplicate;
+  }else if(shared&&replaceEntry){
+   await api('POST',{action:'edit',change:editingRecord.change,entry:x});
+   saved=true;
   }else saved=!(await api('POST',{entry:x,id:entryID,confirmed:true,replace:replaceEntry})).duplicate;
   if(photo&&attached)(photo.done??=[]).push(entryID);
   form.hidden=true;
@@ -899,13 +931,26 @@ $('bpViewTabs').addEventListener('click',event=>{
  renderPressureView();
 });
 
+function recordActions(row){
+ if(row.legacy||row.sample||(shared?!row.change:!row.id))return null;
+ const actions=el('div','','record-actions screen');
+ const modify=el('button','修改'),removeButton=el('button','删除','remove-record');
+ modify.type=removeButton.type='button';
+ const stamp=row.date+' '+row.time+' '+describe(row);
+ modify.setAttribute('aria-label','修改 '+stamp);
+ removeButton.setAttribute('aria-label','删除 '+stamp);
+ modify.onclick=()=>run(()=>edit(row.type,row,row.photo,row.id,true));
+ removeButton.onclick=()=>run(()=>deleteRecord(row));
+ actions.append(modify,removeButton);
+ return actions;
+}
 function recordLine(label,row,value){
  const line=el('div','','metric-line'),content=el('div','');
- const editable=!shared&&!row.legacy&&!row.sample;
- const text=editable?el('button',value,'record-edit'):el('strong',value);
- if(editable)text.onclick=()=>run(()=>edit(row.type,row,row.photo,row.id,true));
+ const text=el('strong',value);
  if(row.webEntry)content.append(text,el('small','网页录入'));
  else content.append(text);
+ const actions=recordActions(row);
+ if(actions)content.append(actions);
  line.append(el('span',label),content);
  return line;
 }
@@ -1194,14 +1239,12 @@ function draw(start,end){
  for(const x of readings){
   const row=el('tr',''),cell=el('td','');
   const text=describe(x);
-  const editable=!shared&&!x.legacy&&!x.sample;
-  const value=editable?el('button','','record-edit'):el('span','');
-  if(editable)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
-  value.append(document.createTextNode(text));
-  cell.append(value);
+  cell.append(el('span',text));
   if(x.webEntry)cell.append(el('small',' · 网页录入'));
   if(x===peak)cell.append(el('small',' 当天最高','peak-label'));
   if(x.legacy&&x.note)cell.append(el('div',x.note,'hint'));
+  const actions=recordActions(x);
+  if(actions)cell.append(actions);
   row.append(el('td',x.time+(x.legacy?'*':'')),cell);
   list.append(row);
  }
