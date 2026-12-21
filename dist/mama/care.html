@@ -187,6 +187,7 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 <section id="keySummary" aria-labelledby="keyTitle">
  <div class="row"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button></div>
  <div id="keyLines"></div><p id="speechStatus" class="hint screen" role="status" hidden></p>
+ <audio id="summaryAudio" preload="none" playsinline hidden></audio>
 </section>
 <section id="attention" hidden aria-label="优先留意"></section>
 <div id="patterns"><div class="row week-header"><h3>七天血压 · 每 3 小时</h3><small id="weekRange"></small></div><div id="patternRows"></div><div id="weeklyPeaks"></div></div>
@@ -240,7 +241,7 @@ const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
-let speechText='';
+let speechText='',summaryDate='',summaryTimer;
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
  const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
@@ -304,7 +305,7 @@ async function reload(){
  draw(start,until);
  const weeklyGlucose=items.filter(row=>row.type==='glucose');
  const glucoseOverview=renderGlucose(start,until,weeklyGlucose);
- renderKeySummary(allWeeklyReadings,glucoseOverview);
+ renderKeySummary(allWeeklyReadings,glucoseOverview,end);
  $('csv').disabled=false;
 }
 function edit(type,x={},source='',id=uid(),replace=false){
@@ -756,7 +757,7 @@ function renderGlucose(start,end,week){
  return {averages,today};
 }
 
-function renderKeySummary(weeklyBloodPressure,glucose){
+function renderKeySummary(weeklyBloodPressure,glucose,end){
  const list=$('keyLines');
  list.replaceChildren();
  const spoken=[];
@@ -783,11 +784,62 @@ function renderKeySummary(weeklyBloodPressure,glucose){
  const summaries=glucose.averages.filter(group=>group.count).map(group=>group.label+' '+group.average.toFixed(1));
  if(summaries.length)add('七天血糖均值',summaries.join('，')+' mmol/L',summaries.join('，')+'，单位是毫摩尔每升。');
  if(!spoken.length)add('暂无重点记录','添加记录后，这里会显示重点。');
- speechText=spoken.join(' ');
+ const next=spoken.join(' ');
+ if(shared&&(next!==speechText||end!==summaryDate)){
+  stopSummaryAudio();
+  $('summaryAudio').removeAttribute('src');
+  $('summaryAudio').load();
+ }
+ speechText=next;
+ summaryDate=end;
 }
 
+function summaryStatus(text=''){
+ const status=$('speechStatus');
+ status.textContent=text;
+ status.hidden=!text;
+}
+function stopSummaryAudio(message=''){
+ clearTimeout(summaryTimer);
+ const audio=$('summaryAudio'),button=$('readSummary');
+ audio.pause();
+ if(audio.readyState)audio.currentTime=0;
+ button.textContent='听重点';
+ button.setAttribute('aria-pressed','false');
+ summaryStatus(message);
+}
+if(shared){
+ const audio=$('summaryAudio');
+ audio.onplaying=()=>{clearTimeout(summaryTimer);summaryStatus();};
+ audio.onended=()=>stopSummaryAudio();
+ audio.onerror=()=>{
+  if($('readSummary').getAttribute('aria-pressed')==='true')stopSummaryAudio('暂时播不了，点「听重点」再试。');
+ };
+}
 function readKeySummary(){
  const target=$('speechStatus'),button=$('readSummary');
+ if(shared){
+  if(button.getAttribute('aria-pressed')==='true'){
+   stopSummaryAudio();
+   return;
+  }
+  if(!summaryDate)return;
+  tellHome('mama:pauseMeditation');
+  const audio=$('summaryAudio');
+  if(!audio.hasAttribute('src')||audio.error)audio.src='/api/mama/summary-audio?end='+encodeURIComponent(summaryDate);
+  button.setAttribute('aria-pressed','true');
+  button.textContent='停止朗读';
+  summaryStatus('正在准备朗读…');
+  summaryTimer=setTimeout(()=>{
+   stopSummaryAudio('暂时播不了，点「听重点」再试。');
+   audio.removeAttribute('src');
+   audio.load();
+  },24000);
+  audio.play().catch(error=>{
+   if(error.name!=='AbortError'&&button.getAttribute('aria-pressed')==='true')stopSummaryAudio('暂时播不了，点「听重点」再试。');
+  });
+  return;
+ }
  const engine=window.speechSynthesis;
  if(!engine||typeof SpeechSynthesisUtterance!=='function'){
   target.hidden=false;target.textContent='这个浏览器暂时不能朗读。';return;
@@ -815,7 +867,10 @@ function readKeySummary(){
  engine.speak(voice);
 }
 $('readSummary').onclick=readKeySummary;
-window.addEventListener('pagehide',()=>{if($('readSummary').getAttribute('aria-pressed')==='true')window.speechSynthesis?.cancel();});
+window.addEventListener('pagehide',()=>{
+ if(shared)stopSummaryAudio();
+ else if($('readSummary').getAttribute('aria-pressed')==='true')window.speechSynthesis?.cancel();
+});
 
 function draw(start,end){
  $('range').textContent=beijing(start).slice(0,10);

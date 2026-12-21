@@ -1,6 +1,7 @@
 // Private family prototype. No medical data may be processed until deployment,
 // consent, and storage-location/privacy review are complete.
 import { transcribeCareVoice } from "../../../src/mama-voice-note.js";
+import { createMamaSummary } from "../../../src/mama-summary.js";
 const JSON_HEADERS = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{...JSON_HEADERS,...headers}});
 const enc=new TextEncoder();
@@ -401,6 +402,8 @@ export async function onRequest(context){
  if(!sameOrigin(request))return json({error:"请求来源不允许"},403);
  if(path==="auth")return recordAuth(context,method);
  if(path==="shared-records")return publicCare(context,method).catch(()=>json({error:"暂时连不上记录，请稍后再试"},503));
+ if(path==="summary-audio"&&method==="GET")return summaryAudio(context);
+ if(path==="chat-text"&&method==="POST")return textChat(context);
  if(path==="connect"&&method==="GET")return connectFamily(request,env);
  if(!["GET","POST","DELETE"].includes(method))return json({error:"不支持此请求"},405);
  const role=await identity(request,env);
@@ -486,6 +489,71 @@ async function takePublicCareWriteSlot(db,request,secret,category="manual",hourL
 
 function canRecognizeCare(env){
  return Boolean(env.MAMA_QWEN_API_KEY&&/^[a-zA-Z0-9_-]{6,100}$/.test(env.MAMA_QWEN_WORKSPACE_ID||""));
+}
+async function mamaProvider(env,path,body){
+ return fetch("https://"+env.MAMA_QWEN_WORKSPACE_ID+".cn-beijing.maas.aliyuncs.com"+path,{
+  method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.MAMA_QWEN_API_KEY},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(13000)
+ });
+}
+function homeMediaAllowed(request){
+ const url=new URL(request.url);
+ return url.hostname===familyPreviewHost&&url.protocol==="https:"&&request.headers.get("Sec-Fetch-Site")!=="cross-site";
+}
+async function summaryAudio({request,env}){
+ if(!homeMediaAllowed(request))return json({error:"请打开小棉袄首页"},403);
+ if(!sessionReady(env)||!canRecognizeCare(env))return json({error:"暂时不能播放"},503);
+ const end=new URL(request.url).searchParams.get("end");
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(end||""))return json({error:"日期不正确"},400);
+ try{
+  const rows=await readCareRows(env.MAMA_DB,end,7);
+  if(!rows)return json({error:"日期不正确"},400);
+  if(!await takePublicCareWriteSlot(env.MAMA_DB,request,env.MAMA_SESSION_SECRET,"summary-audio",16,100))
+   return json({error:"请稍后再听"},429);
+  const response=await mamaProvider(env,"/api/v1/services/aigc/multimodal-generation/generation",{
+   model:"qwen3-tts-flash",input:{text:createMamaSummary(rows,end),voice:"Cherry",language_type:"Chinese"}
+  });
+  if(!response.ok){
+   console.error("Mama summary synthesis failed with status",response.status);
+   return json({error:"暂时不能播放"},502);
+  }
+  const url=new URL((await response.json()).output?.audio?.url);
+  if(!["http:","https:"].includes(url.protocol)||url.username||url.password||url.port||
+     !/^dashscope-result[a-z0-9-]*\.oss-cn-[a-z0-9-]+\.aliyuncs\.com$/.test(url.hostname))
+   return json({error:"暂时不能播放"},502);
+  url.protocol="https:";
+  const audio=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8000)});
+  const size=Number(audio.headers.get("Content-Length"));
+  if(!audio.ok||size<44||size>4*1024*1024)return json({error:"暂时不能播放"},502);
+  return new Response(audio.body,{headers:{"Content-Type":"audio/wav","Content-Length":String(size),
+   "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+ }catch(error){
+  console.error("Mama summary audio unavailable",error?.name);
+  return json({error:"暂时不能播放"},503);
+ }
+}
+async function textChat({request,env}){
+ if(!homeMediaAllowed(request))return json({error:"请打开小棉袄首页"},403);
+ if(!sessionReady(env)||!canRecognizeCare(env))return json({error:"暂时连不上，请再试一次"},503);
+ const data=await getBody(request,5000).catch(()=>null);
+ const turns=data?.turns;
+ if(!Array.isArray(turns)||turns.length<1||turns.length>7||turns.length%2===0||
+    turns.some((turn,index)=>turn?.role!==(index%2===0?"user":"assistant")||
+      typeof turn.content!=="string"||!turn.content.trim()||turn.content.length>240))
+  return json({error:"请写一句话再发送"},400);
+ try{
+  if(!await takePublicCareWriteSlot(env.MAMA_DB,request,env.MAMA_SESSION_SECRET,"chat-text",24,120))
+   return json({error:"请过一会儿再聊"},429);
+  const response=await mamaProvider(env,"/compatible-mode/v1/chat/completions",{
+   model:"qwen3.6-flash",enable_thinking:false,max_tokens:180,messages:[
+    {role:"system",content:"你是小棉袄，用简短、口语化的中文和老人聊家常。先回应她说的话。每次一两句话。涉及健康时不给诊断或用药建议。打字聊天不写入或修改任何健康记录。"},
+    ...turns.map(({role,content})=>({role,content}))
+   ]
+  });
+  const reply=response.ok?(await response.json()).choices?.[0]?.message?.content?.trim():"";
+  if(!reply)return json({error:"暂时连不上，请再试一次"},502);
+  return json({reply:reply.slice(0,240)});
+ }catch{return json({error:"暂时连不上，请再试一次"},503);}
 }
 function validCareWav(wav){
  if(typeof wav!=="string"||wav.length>1100000||!/^UklGR[A-Za-z0-9+/]+=*$/.test(wav))return false;

@@ -38,6 +38,10 @@
  #voicePanel .mic{width:100%;height:auto;border:0;border-radius:15px;font-size:21px;padding:13px;margin:8px 0}
  #voicePanel #stop{margin-top:6px}
  #voicePanel #status:empty{display:none}
+ #textChat{margin:12px 0}
+ #textChat label{display:block;font-size:19px;font-weight:700;margin-bottom:6px}
+ #chatMessage{width:100%;box-sizing:border-box;min-height:48px;font:inherit;font-size:19px;padding:8px 12px;border:1px solid #b38092;border-radius:12px}
+ #textChatStatus:empty{display:none}
  #homeCareTrends{width:100%;height:460px;border:0;display:block}
  .other-routines{margin-top:14px;padding:12px 15px;border:1px solid #f4dce3;border-radius:18px;background:#fffdfd}
  .other-routines>summary{cursor:pointer;font-weight:700;padding:5px}
@@ -113,6 +117,12 @@
    <button id="start" class="mic" type="button">开始聊天</button>
    <button id="stop" class="wide secondary" type="button" disabled hidden>结束聊天</button>
    <p id="status" role="status"></p>
+   <form id="textChat" hidden>
+    <label for="chatMessage">打字聊天</label>
+    <input id="chatMessage" type="text" maxlength="240" placeholder="跟小棉袄说句话" required>
+    <button id="sendChatMessage" type="submit" class="mic">发送</button>
+    <p id="textChatStatus" role="status"></p>
+   </form>
    <p id="careVoiceProvider" class="fine" hidden>语音由阿里云转写。</p>
    <p class="fine chat-only">聊天语音由阿里云处理。</p>
    <audio id="remoteAudio" autoplay playsinline controls hidden aria-label="听小棉袄的语音回复" style="width:100%;margin-top:10px"></audio>
@@ -215,6 +225,6 @@
   </div>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-four-entry-home"></script>
+ <script type="module" src="./app.js?v=20261221-audio-fallback"></script>
 </body>
 </html>

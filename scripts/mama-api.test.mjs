@@ -11,6 +11,40 @@ const invoke=(path,method="GET",body=undefined,env={},cookie=undefined)=>{
 };
 const testDb={prepare(){return{bind(){return this;},async run(){return{success:true};},async first(){return{n:0};},async all(){return{results:[]};}};}};
 
+test("home audio speaks the daily peak and groups 06:00 into the next three-hour period",async t=>{
+ const host="https://feature-mama-voice-care-v1.jasminwang-site.pages.dev";
+ const rows=[
+  ["20","05:00","150"],["20","06:00","130"],["21","05:59","152"],["21","06:00","140"]
+ ].map(([day,time,sys])=>{
+  const date="2026-12-"+day;
+  return {kind:"vitals",created_at:new Date(date+"T"+time+":00+08:00").toISOString(),
+   content:JSON.stringify({entry:{date,time,sys,dia:"80"},text:"This full note must stay out of speech"})};
+ });
+ const env={MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_SESSION_SECRET:"test-secret",MAMA_DB:{
+  prepare(){return {bind(){return this;},async all(){return {results:rows};},async first(){return {n:1};},async run(){}};}
+ }};
+ const audio=new Uint8Array(48);
+ t.mock.method(globalThis,"fetch",async (url,options)=>{
+  if(String(url).includes(".maas.aliyuncs.com")){
+   const {input}=JSON.parse(options.body);
+   assert.match(input.text,/当天最高血压，5点59分，高压152，低压80/);
+   assert.match(input.text,/清晨3点到6点的平均高压最高，约151/);
+   assert.doesNotMatch(input.text,/full note/);
+   return Response.json({output:{audio:{url:"http://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/test.wav"}}});
+  }
+  assert.equal(String(url),"https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/test.wav");
+  assert.equal(options.headers,undefined);
+  return new Response(audio,{headers:{"Content-Length":String(audio.length)}});
+ });
+ const endpoint=host+"/api/mama/summary-audio?end=2026-12-21";
+ const response=await onRequest({request:new Request(endpoint),env});
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get("Content-Type"),"audio/wav");
+ assert.equal((await response.arrayBuffer()).byteLength,audio.length);
+ const foreign=await onRequest({request:new Request(endpoint,{headers:{"Sec-Fetch-Site":"cross-site"}}),env});
+ assert.equal(foreign.status,403);
+});
+
 test("empty setup reports unauthenticated without exposing private records",async()=>{
  const response=await invoke("auth");
  assert.equal(response.status,200);
