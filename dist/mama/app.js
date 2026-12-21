@@ -10,7 +10,6 @@ const englishDate=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Shanghai",mont
 let homeCareReady=false, voiceCareHandoff=null, homeCareJump="";
 let publicHome=true;
 let careVoiceMode=new URLSearchParams(location.search).has("careVoice");
-let textChatAvailable=false;
 const textTurns=[];
 const greetedDayKey="mama_voice_greeted_day";
 let greetedDay="";
@@ -31,15 +30,23 @@ function renderDailyWelcome(){
  $("todayDate").dateTime=day;
 }
 function status(text,bad=false){el.status.textContent=text;el.status.className=bad?"error":"success";}
-async function api(path,method="GET",body){
+async function api(path,method="GET",body,signal){
  const options={method,credentials:"same-origin",headers:{}};
  if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
  const timeout=["auth","chat-text"].includes(path)?new AbortController():null;
  const timer=timeout?setTimeout(()=>timeout.abort(),path==="chat-text"?17000:10000):null;
- if(timeout)options.signal=timeout.signal;
+ const cancel=()=>timeout.abort(signal.reason);
+ if(timeout){
+  options.signal=timeout.signal;
+  if(signal?.aborted)cancel();
+  else signal?.addEventListener("abort",cancel,{once:true});
+ }else if(signal)options.signal=signal;
  let response;
  try{response=await fetch("/api/mama/"+path,options);}
- finally{if(timer!==null)clearTimeout(timer);}
+ finally{
+  if(timer!==null)clearTimeout(timer);
+  signal?.removeEventListener("abort",cancel);
+ }
  const data=await response.json().catch(()=>({error:"服务器没有返回可用内容"}));
  if(!response.ok){
   const error=new Error(data.error||"暂时连接失败");
@@ -54,7 +61,7 @@ function openHomeChat(forCare){
  $("chatToggle").setAttribute("aria-expanded","true");
  $("careVoiceGuide").hidden=!forCare;
  $("careVoiceProvider").hidden=!forCare;
- $("textChat").hidden=forCare||!textChatAvailable;
+ resetTextChat();
  $("chatPanel").classList.toggle("care-voice",forCare);
  $("start").textContent=forCare?"开始语音记录":"开始聊天";
  $("stop").textContent=forCare?"结束记录":"结束聊天";
@@ -111,6 +118,7 @@ function showPublicRecords(){
  revealHomeLayout();
  $("chatPanel").hidden=false;
  $("chatToggle").hidden=true;
+ resetTextChat();
  const trends=$("homeCareTrends");
  trends.src="./care.html?home=1&mode=shared&v=audio-fallback";
  trends.hidden=false;
@@ -278,11 +286,21 @@ function addTranscript(speaker,text){
  el.conversation.prepend(div);
  while(el.conversation.children.length>8)el.conversation.lastChild.remove();
 }
+function resetTextChat(){
+ $("textChat").hidden=true;
+ $("switchToTextChat").hidden=!publicHome||careVoiceMode;
+}
 function showTextChat(){
  if(!publicHome||careVoiceMode)return;
- textChatAvailable=true;
+ $("switchToTextChat").hidden=true;
  $("textChat").hidden=false;
 }
+$("switchToTextChat").addEventListener("click",()=>{
+ if(active)stopVoice("");
+ else status("");
+ showTextChat();
+ $("chatMessage").focus();
+});
 $("textChat").addEventListener("submit",async event=>{
  event.preventDefault();
  const input=$("chatMessage"),button=$("sendChatMessage"),feedback=$("textChatStatus");
@@ -405,34 +423,31 @@ async function requestMic(ctx){
 }
 async function startVoice(){
  if(active)return;
+ if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){
+  status("这台手机暂时不能语音聊天。",true);showTextChat();return;
+ }
+ const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,audioUnlock:null};
+ active=ctx;const pc=ctx.peer;
+ el.start.disabled=true;el.stop.disabled=false;el.stop.hidden=false;el.start.setAttribute("aria-busy","true");
+ resetTextChat();
+ status("请点手机弹出的「允许」。");
+ $("dailyChat").textContent="通话中";
+ meditation.setChatBusy(true);
+ // Request the microphone from the tap, before any session or network waits.
+ ctx.micTimer=setTimeout(()=>{
+  if(active===ctx)stopVoice("麦克风没打开，可以重试。",true);
+ },10000);
+ const mic=requestMic(ctx);
+ mic.catch(()=>{});
  // Unlock the phone's audio output during the same tap that starts the call.
- let audioUnlock=null;
  try{
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
   if(AudioContextClass){
    if(!audioContext){audioContext=new AudioContextClass();audioContext.createMediaElementSource(el.audio).connect(audioContext.destination);}
-   audioUnlock=audioContext.resume();
+   ctx.audioUnlock=audioContext.resume();
   }
  }catch(error){console.info("Web Audio output unlock unavailable",error?.name);}
- audioUnlock?.catch(()=>{});
- await initialSession;
- if(!publicHome&&role!=="member"){status("请从家庭专属链接打开。",true);return;}
- if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){
-  status("这台手机暂时不能语音聊天。",true);showTextChat();return;
- }
- if(publicHome){
-  status("正在连接…");
-  try{
-   const session=await api("auth");
-   role=session.authenticated?session.role:(await api("auth","POST",{action:"guest",consent:true})).role;
-  }catch{status("暂时连不上语音，可以重试。",true);showTextChat();return;}
- }
- const ctx={peer:new RTCPeerConnection({iceServers:[]}),channels:new Set(),controller:new AbortController(),ready:false,updated:false,created:false,stream:null,channel:null,audioUnlock};
- active=ctx;const pc=ctx.peer;
- el.start.disabled=true;el.stop.disabled=false;el.stop.hidden=false;el.start.setAttribute("aria-busy","true");
- $("textChat").hidden=true;
- status("如果手机询问，请点「允许使用麦克风」。");
- $("dailyChat").textContent="通话中";
+ ctx.audioUnlock?.catch(()=>{});
  function sendEvent(evt){
   if(ctx.channel?.readyState!=="open")return "";
   const eventId="event_"+crypto.randomUUID();
@@ -549,7 +564,6 @@ async function startVoice(){
   ctx.updateEventId=sendEvent({type:"session.update",session:ctx.session});
  }
  pc.ondatachannel=event=>bindChannel(event.channel);
- bindChannel(pc.createDataChannel("oai-events"));
  pc.ontrack=event=>{
   if(active!==ctx||event.track.kind!=="audio")return;
    ctx.audioTrack=event.track;
@@ -577,14 +591,27 @@ async function startVoice(){
   }
  };
  try{
-  ctx.micTimer=setTimeout(()=>stopVoice("麦克风还没打开，可以重试。",true),12000);
-  ctx.stream=await requestMic(ctx);
+  ctx.stream=await mic;
   clearTimeout(ctx.micTimer);
   if(active!==ctx){ctx.stream.getTracks().forEach(t=>t.stop());return;}
   status("正在接通语音…");
   ctx.handshakeTimer=setTimeout(()=>{
    if(active===ctx)stopVoice("语音连接超时，可以重试。",true);
   },30000);
+  await initialSession;
+  if(active!==ctx)return;
+  if(!publicHome&&role!=="member"){
+   stopVoice("请从家庭专属链接打开。",true);
+   return;
+  }
+  if(publicHome){
+   const signal=ctx.controller.signal;
+   const session=await api("auth","GET",undefined,signal);
+   const signedIn=session.authenticated?session:await api("auth","POST",{action:"guest",consent:true},signal);
+   if(active!==ctx)return;
+   role=signedIn.role;
+  }
+  bindChannel(pc.createDataChannel("oai-events"));
   ctx.sender=pc.addTransceiver("audio",{direction:"sendrecv"}).sender;
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
   if(pc.iceGatheringState!=="complete")await new Promise((resolve,reject)=>{
@@ -631,21 +658,11 @@ window.setInterval(()=>{
  const {day}=morningTime();
  if(day!==lastRenderedDay){lastRenderedDay=day;refreshHome();}
 },60000);
-let startingVoice=false;
 el.start.addEventListener("click",async () => {
- if(startingVoice||active)return;
- startingVoice=true;
- el.start.disabled=true;
- meditation.setChatBusy(true);
  try { await startVoice(); }
  catch{
   if(active)stopVoice("语音连不上，可以重试。",true);
   else{status("语音连不上，可以重试。",true);showTextChat();}
- }
- finally{
-  startingVoice=false;
-  if(!active)el.start.disabled=false;
-  meditation.setChatBusy(Boolean(active));
  }
 });
 el.stop.addEventListener("click",()=>stopVoice());
