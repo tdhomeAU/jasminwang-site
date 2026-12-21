@@ -490,11 +490,45 @@ async function takePublicCareWriteSlot(db,request,secret,category="manual",hourL
 function canRecognizeCare(env){
  return Boolean(env.MAMA_QWEN_API_KEY&&/^[a-zA-Z0-9_-]{6,100}$/.test(env.MAMA_QWEN_WORKSPACE_ID||""));
 }
-async function mamaProvider(env,path,body){
+async function mamaProvider(env,path,body,headers={},timeout=13000){
  return fetch("https://"+env.MAMA_QWEN_WORKSPACE_ID+".cn-beijing.maas.aliyuncs.com"+path,{
-  method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.MAMA_QWEN_API_KEY},
-  body:JSON.stringify(body),signal:AbortSignal.timeout(13000)
+  method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.MAMA_QWEN_API_KEY,...headers},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)
  });
+}
+function summaryWav(events){
+ const chunks=[];
+ let byteLength=0,finished=false;
+ for(const line of events.split(/\r?\n/)){
+  if(!line.startsWith("data:"))continue;
+  const data=line.slice(5).trim();
+  if(!data||data==="[DONE]")continue;
+  const output=JSON.parse(data).output;
+  if(output?.finish_reason==="stop")finished=true;
+  if(!output?.audio?.data)continue;
+  const chunk=atob(output.audio.data);
+  byteLength+=chunk.length;
+  if(byteLength>4*1024*1024)throw Error("Summary audio too large");
+  chunks.push(chunk);
+ }
+ if(!finished||!byteLength||byteLength%2)throw Error("Incomplete summary audio");
+ // DashScope streams 24 kHz mono signed 16-bit PCM. Add a WAV header for HTML audio.
+ const wav=new Uint8Array(44+byteLength),header=new DataView(wav.buffer),rate=24000;
+ for(const [offset,label] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])wav.set(enc.encode(label),offset);
+ header.setUint32(4,wav.length-8,true);
+ header.setUint32(16,16,true);
+ header.setUint16(20,1,true);
+ header.setUint16(22,1,true);
+ header.setUint32(24,rate,true);
+ header.setUint32(28,rate*2,true);
+ header.setUint16(32,2,true);
+ header.setUint16(34,16,true);
+ header.setUint32(40,byteLength,true);
+ let offset=44;
+ for(const chunk of chunks){
+  for(let i=0;i<chunk.length;i++)wav[offset++]=chunk.charCodeAt(i);
+ }
+ return wav;
 }
 function homeMediaAllowed(request){
  const url=new URL(request.url);
@@ -512,20 +546,13 @@ async function summaryAudio({request,env}){
    return json({error:"请稍后再听"},429);
   const response=await mamaProvider(env,"/api/v1/services/aigc/multimodal-generation/generation",{
    model:"qwen3-tts-flash",input:{text:createMamaSummary(rows,end),voice:"Cherry",language_type:"Chinese"}
-  });
+  },{"X-DashScope-SSE":"enable"},18000);
   if(!response.ok){
    console.error("Mama summary synthesis failed with status",response.status);
    return json({error:"暂时不能播放"},502);
   }
-  const url=new URL((await response.json()).output?.audio?.url);
-  if(!["http:","https:"].includes(url.protocol)||url.username||url.password||url.port||
-     !/^dashscope-result[a-z0-9-]*\.oss-cn-[a-z0-9-]+\.aliyuncs\.com$/.test(url.hostname))
-   return json({error:"暂时不能播放"},502);
-  url.protocol="https:";
-  const audio=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8000)});
-  const size=Number(audio.headers.get("Content-Length"));
-  if(!audio.ok||size<44||size>4*1024*1024)return json({error:"暂时不能播放"},502);
-  return new Response(audio.body,{headers:{"Content-Type":"audio/wav","Content-Length":String(size),
+  const audio=summaryWav(await response.text());
+  return new Response(audio,{headers:{"Content-Type":"audio/wav","Content-Length":String(audio.length),
    "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
  }catch(error){
   console.error("Mama summary audio unavailable",error?.name);
