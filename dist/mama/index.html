@@ -69,9 +69,8 @@
    </div>
   </header>
   <section class="panel" aria-labelledby="careHomeTitle">
-   <h2 id="careHomeTitle">血压与用药</h2>
-   <p id="publicRecordsHint" class="muted" hidden>血压和用药记录会同步到这个首页。</p>
-   <iframe id="homeCareTrends" title="血压与用药记录" allow="microphone" hidden></iframe>
+   <h2 id="careHomeTitle">健康记录</h2>
+   <iframe id="homeCareTrends" title="血压、用药与血糖记录" allow="microphone" hidden></iframe>
   </section>
   <section id="morning" class="panel morning" aria-labelledby="morningTitle">
    <div class="morning-cover" aria-hidden="true">
@@ -81,13 +80,11 @@
    <div class="morning-details">
     <div class="morning-heading">
      <h2 id="morningTitle">海边的早晨</h2>
-     <span id="morningLength">普通版 · 5 分钟</span>
+     <span id="morningLength">家人原声 · 7 分 20 秒</span>
     </div>
     <p class="fine">冥想打卡　<span id="dailyMeditation">0 / 2 次</span></p>
     <p id="morningIntro" class="muted">妈妈，坐舒服了，我们一起去看看海。</p>
-    <label id="morningToneOption" class="morning-tone"><input id="morningTone" type="checkbox"> 加一点轻柔的背景音</label>
     <button id="morningPlay" class="primary wide" type="button" disabled>听今天的冥想</button>
-    <button id="morningAlternative" class="secondary wide" type="button" hidden>听普通版</button>
     <progress id="morningProgress" max="1" value="0" aria-label="冥想播放进度" hidden></progress>
     <p id="morningStatus" class="fine" role="status"></p>
     <button id="retryMeditationCheckIn" class="secondary wide" type="button" hidden>重新同步冥想打卡</button>
@@ -95,7 +92,7 @@
      <strong><span aria-hidden="true">🌷</span> 恭喜你，小妈妈！</strong>
      <p>今天早晚两次冥想都打卡啦，任务完成！你给自己留了两段安静的时间，做得真好。愿你身体安康，今晚睡个好觉。</p>
     </div>
-    <audio id="morningAudio" src="./morning-silva.mp3" preload="none" playsinline></audio>
+    <audio id="morningAudio" preload="none" playsinline></audio>
     <audio id="morningCelebrationAudio" src="./check-in-celebration.mp3" preload="none" playsinline></audio>
    </div>
   </section>
@@ -157,8 +154,7 @@
    <button id="logout" class="secondary" type="button">退出家庭模式</button>
   </div>
   </div>
-  <details id="otherRoutines" class="other-routines" hidden>
-   <summary>其他日常</summary>
+  <div id="otherRoutines" hidden>
   <button id="chatToggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="chatPanel"><span id="dailyChat">和小棉袄聊天</span></button>
   <section id="dailyPanel" class="panel" aria-labelledby="dailyTitle">
    <h2 id="dailyTitle">今天的清单</h2>
@@ -217,9 +213,9 @@
    <p id="trendStatus" class="fine" role="status" hidden></p>
    <div id="trendCharts" class="trend-grid" aria-live="polite"></div>
   </section>
-  </details>
+  </div>
   <footer class="fine" style="margin:20px 6px">如出现新发的言语不清、一侧无力、剧烈胸痛或呼吸困难，请立即拨打 120。此工具仅供家庭记录和健康教育，不能判断病情或改变用药。</footer>
  </main>
- <script type="module" src="./app.js?v=20261220-device-family-audio"></script>
+ <script type="module" src="./app.js?v=20261220-care-glucose-audio"></script>
 </body>
 </html>

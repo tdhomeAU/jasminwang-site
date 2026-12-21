@@ -1,4 +1,4 @@
-import { morningTime, setupMorningMeditation } from "./morning.js?v=20261220-device-family-audio";
+import { morningTime, setupMorningMeditation } from "./morning.js?v=20261220-original-only";
 import { setupDashboard } from "./dashboard.js?v=20261201-trends";
 const $=id=>document.getElementById(id);
 const el={private:$("privateArea"),status:$("status"),start:$("start"),stop:$("stop"),pending:$("pendingSection"),pendingText:$("pendingText"),conversation:$("conversation"),records:$("records"),audio:$("remoteAudio"),consent:$("consent"),chatArchiveItems:$("chatArchiveItems")};
@@ -97,7 +97,6 @@ function revealHomeLayout(){
  $("familyGate").hidden=true;
  $("familyApp").hidden=false;
  $("familyHero").hidden=false;
- $("otherRoutines").hidden=false;
  const portrait=$("familyApp").querySelector("img[data-src]");
  if(!portrait.hasAttribute("src"))portrait.src=portrait.dataset.src;
  for(const icon of document.querySelectorAll("link[data-family-icon]"))icon.href=icon.dataset.familyIcon;
@@ -107,12 +106,8 @@ function showPublicRecords(){
  role=null;
  revealHomeLayout();
  $("chatToggle").hidden=true;
- $("careHomeTitle").textContent="血压与用药";
- const hint=$("publicRecordsHint");
- hint.hidden=false;
- hint.textContent="血压和用药记录会同步到这个首页。";
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&mode=shared&v=restored-home-layout";
+ trends.src="./care.html?home=1&mode=shared&v=care-glucose-audio";
  trends.hidden=false;
 }
 
@@ -120,12 +115,10 @@ function showPrivate(){
  role="member";
  revealHomeLayout();
  $("chatToggle").hidden=false;
- $("careHomeTitle").textContent="血压与用药";
- $("publicRecordsHint").hidden=true;
  el.private.hidden=false;
  $("chatMemoryStatus").hidden=false;
  const trends=$("homeCareTrends");
- trends.src="./care.html?home=1&layout=inline&v=restored-home-layout";
+ trends.src="./care.html?home=1&layout=inline&v=care-glucose-audio";
  trends.hidden=false;
  dashboard.enableFamily();
  if(careVoiceMode)openHomeChat(true);
@@ -592,13 +585,11 @@ $("backToHomeCare").addEventListener("click",()=>{
  closeHomeChat();
  $("homeCareTrends").scrollIntoView({block:"start"});
 });
-$("otherRoutines").addEventListener("toggle",()=>{
- if($("otherRoutines").open)dashboard.render();
-});
 window.addEventListener("message",event=>{
  const trends=$("homeCareTrends");
  if(event.origin!==location.origin||event.source!==trends.contentWindow)return;
  const {type,data}=event.data||{};
+ if(type==="mama:pauseMeditation")$("morningAudio").pause();
  if(type==="mama:careHeight"&&Number.isFinite(data)&&data>0&&data<=10000)trends.style.height=Math.ceil(data)+"px";
  if(type==="mama:openCareVoice"){
   if(active&&!careVoiceMode)stopVoice();

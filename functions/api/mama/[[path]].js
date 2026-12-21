@@ -415,7 +415,9 @@ export async function onRequest(context){
 function careValue(value){
  return String(value??"").normalize("NFKC").replace(/\s+/g,"").toLowerCase();
 }
+const careGlucosePhases=new Set(["wake","before","after"]);
 function careKey(entry){
+ if(entry.type==="glucose")return JSON.stringify(["glucose",entry.phase,Number(entry.value)]);
  return entry.type==="bp"
   ?JSON.stringify(["bp",Number(entry.sys),Number(entry.dia)])
   :JSON.stringify(["med",entry.state||"已服",careValue(entry.drug),careValue(entry.dose)]);
@@ -447,20 +449,22 @@ async function photoDrafts(db,id,drafts){
 async function readCareRows(db,end,days){
  const until=Date.parse(end+"T00:00:00+08:00")+86400000;
  if(!Number.isFinite(until)||new Date(until-86400000+28800000).toISOString().slice(0,10)!==end)return null;
- const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed') AND created_at>=? AND created_at<? ORDER BY created_at")
+ const rows=await db.prepare("SELECT id,kind,content,created_at FROM mama_health_records WHERE kind IN ('vitals','medication_taken','medication_missed','glucose') AND created_at>=? AND created_at<? ORDER BY created_at")
   .bind(new Date(until-days*86400000).toISOString(),new Date(until).toISOString()).all();
  return rows.results.map(row=>({...row,content:JSON.parse(row.content)}));
 }
 
 function publicCareRecord(row){
- const {entry,systolic,diastolic,source}=row.content;
+ const {entry,systolic,diastolic,value,source}=row.content;
  const fields=entry
   ?entry.type==="bp"
    ?{type:"bp",date:entry.date,time:entry.time,sys:entry.sys,dia:entry.dia}
-   :{type:"med",date:entry.date,time:entry.time,drug:entry.drug,dose:entry.dose,state:entry.state}
+   :entry.type==="glucose"
+    ?{type:"glucose",date:entry.date,time:entry.time,value:entry.value,phase:entry.phase}
+    :{type:"med",date:entry.date,time:entry.time,drug:entry.drug,dose:entry.dose,state:entry.state}
   :null;
  // Never publish original notes, source photos, voice material or record identifiers.
- const content=fields?{entry:fields}:{systolic,diastolic};
+ const content=fields?{entry:fields}:row.kind==="glucose"?{value}:{systolic,diastolic};
  if(source==="public_manual")content.source="public_manual";
  return {kind:row.kind,created_at:row.created_at,content};
 }
@@ -496,8 +500,8 @@ async function publicCare({request,env},method){
  const b=await getBody(request,1500).catch(()=>null);
  if(!b||b.confirmed!==true||b.replace||!/^care-[a-f0-9-]{36}$/.test(b.id))return bad();
  const x=b.entry;
- if(!x||!["bp","med"].includes(x.type))return bad();
- const allowed=x.type==="bp"?["type","date","time","sys","dia"]:["type","date","time","drug","dose","state"];
+ if(!x||!["bp","med","glucose"].includes(x.type))return bad();
+ const allowed=[...careEntryCommon,...careEntryFields[x.type]];
  if(Object.keys(x).some(key=>!allowed.includes(key))||Object.values(x).some(value=>typeof value!=="string"||value.length>100))return bad();
  if(await db.prepare("SELECT id FROM mama_health_records WHERE id=? AND json_extract(content,'$.source')='public_manual'").bind(b.id).first())
   return json({ok:true,duplicate:true});
@@ -579,15 +583,28 @@ async function care({request,env},method,role){
  return result?json(result):bad();
 }
 
+const careEntryCommon=["type","date","time"];
+const careEntryFields={bp:["sys","dia"],med:["drug","dose","state"],glucose:["value","phase"]};
 async function saveCareEntry(db,id,x,replace=false,source=""){
- if(!x||!["bp","med"].includes(x.type)||Object.keys(x).some(k=>!["type","date","time","context","symptom","note","photo","voice",...(x.type==="bp"?["sys","dia","pulse"]:["drug","state","dose"])].includes(k))||Object.values(x).some(v=>typeof v!=="string"||v.length>300))return null;
+ if(!x||!Object.hasOwn(careEntryFields,x.type))return null;
+ const keys=[...careEntryCommon,...careEntryFields[x.type],"context","symptom","note","photo","voice"];
+ if(x.type==="bp")keys.push("pulse");
+ if(Object.keys(x).some(key=>!keys.includes(key))||Object.values(x).some(value=>typeof value!=="string"||value.length>300))return null;
  const stamp=careTimestamp(x);
  if(!stamp||Date.parse(stamp)>Date.now())return null;
- const bp=x.type==="bp",kind=bp?"vitals":x.state==="已服"?"medication_taken":"medication_missed";
- if(!bp&&(!x.drug?.trim()||!x.dose?.trim()||x.state!=="已服"))return null;
- if(bp&&!(+x.sys>+x.dia))return null;
- const text=[bp?("血压 "+x.sys+"/"+x.dia):[x.state,x.drug,x.dose].join(" "),x.context,x.symptom,x.note].filter(Boolean).join(" · ");
- const payload=validateRecord({kind,text,confirmed:true,systolic:x.sys,diastolic:x.dia,pulse:x.pulse});
+ let kind,summary;
+ if(x.type==="bp"){
+  if(!(Number(x.sys)>Number(x.dia)))return null;
+  kind="vitals";summary="血压 "+x.sys+"/"+x.dia;
+ }else if(x.type==="glucose"){
+  if(!careGlucosePhases.has(x.phase)||!/^\d{1,2}(?:\.\d)?$/.test(x.value||""))return null;
+  kind="glucose";summary="血糖 "+x.value+" mmol/L";
+ }else{
+  if(!x.drug?.trim()||!x.dose?.trim()||x.state!=="已服")return null;
+  kind="medication_taken";summary=[x.state,x.drug,x.dose].join(" ");
+ }
+ const text=[summary,x.context,x.symptom,x.note].filter(Boolean).join(" · ");
+ const payload=validateRecord({kind,text,confirmed:true,systolic:x.sys,diastolic:x.dia,pulse:x.pulse,value:x.value});
  if(!payload)return null;
  const key=careKey(x);
  Object.assign(payload,{care:true,careKey:key,entry:x,source:source||(x.photo?"photo_checked":x.voice?"voice":"manual")});

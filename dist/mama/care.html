@@ -97,15 +97,44 @@ body.home svg{min-width:0}
 body.home .home-legend{font-size:12px;margin:3px 0}
 body.home #chart:has(svg){min-height:95px}
 @media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button:not(.record-edit){display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
+#actions .entry-points button{font-size:20px;min-height:54px}
+#actions #glucose{background:#305f60;color:#fff}
+#keySummary{padding:12px;margin:12px 0;border:1px solid #efdce4;background:#fbf3f7}
+#keySummary h2{margin:0;font-size:21px}
+#readSummary{font-size:18px;min-height:48px;padding:8px 14px}
+#keyLines p{font-size:18px;margin:9px 0 0;line-height:1.5}
+#keyLines strong{color:#7e254a}
+#reportDate,#entry input,#entry select{font-size:17px;min-height:48px}
+#entry label,.record-details summary{font-size:18px}
+#entry button{font-size:19px;min-height:52px}
+.care-block{border:0;border-top:1px solid #e6d4dd;border-radius:0;padding:12px 0 0;margin:14px 0;background:transparent}
+.care-block-title{font-size:22px;margin:8px 0}
+.section-subhead{font-size:18px;margin:12px 0 6px}
+#chartReadout strong{font-size:25px}
+#chart svg,#glucoseChart svg{display:block;width:100%;max-height:322px}
+.metric-rows{display:grid;gap:1px}
+.metric-line{display:grid;grid-template-columns:minmax(74px,auto) 1fr;gap:8px;align-items:baseline;padding:7px 2px;border-bottom:1px solid #eddfe6;font-size:17px}
+.metric-line strong{font-size:20px}
+.metric-line small{display:block;font-size:14px}
+.metric-line button{min-height:45px;text-align:left}
+#glucoseToday .metric-line strong,#glucoseMeans strong{color:#245b5b}
+.week-lead{font-size:18px}
+.week-table tbody th{font-size:16px}
+.week-table td:nth-child(2){font-size:19px}
+.week-table tbody th small,.week-table td:last-child{font-size:13px}
+#attention p{font-size:16px}
+body.home #report .row h2{font-size:20px}
+@media(max-width:420px){.week-table td:nth-child(2){font-size:17px}.week-table tbody th small,.week-table td:last-child{font-size:12px}}
+@media print{#readSummary,.screen{display:none!important}}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
-<h1>血压与用药</h1>
+<h1>健康记录</h1>
 <p id="mode" class="hint"></p>
 <div id="msg" role="status"></div>
 <div id="actions" hidden>
 <div class="entry-points">
- <button id="bp">记血压</button><button id="med">记用药</button>
+ <button id="bp">记血压</button><button id="med">记用药</button><button id="glucose">记血糖</button>
  <button id="pick">拍照记录</button><button id="voiceRecord" aria-pressed="false">语音填写</button>
 </div>
 <input hidden type="file" accept="image/*" id="file">
@@ -135,26 +164,38 @@ body.home #chart:has(svg){min-height:95px}
 <label>药名<input name="drug" maxlength="100" required list="drugs"></label><datalist id="drugs"></datalist>
 <label>剂量<input name="dose" maxlength="70" required placeholder="写明单位"></label>
 </div>
+<div id="glucoseFields" hidden>
+ <label>什么时候测的<select name="phase" required><option value="">选一项</option><option value="wake">早上醒来</option><option value="before">餐前</option><option value="after">餐后</option></select></label>
+ <label>血糖 mmol/L<input name="value" type="number" inputmode="decimal" step="0.1" min="0.1" max="99.9" required></label>
+</div>
 <div class="grid"><button class="primary" id="save">保存</button><button type="button" id="cancel">取消</button></div>
 <button type="button" id="deleteEntry" hidden>删除这条记录</button>
 </form>
 
 <section id="inbox" hidden><div class="row"><h2>待核对照片</h2><button id="refresh">刷新</button></div><div id="queue"></div></section>
 <section id="report" hidden>
+<div class="row day-heading"><h2 id="reportTitle">当天记录</h2><input class="screen" type="date" id="reportDate" aria-label="记录日期"></div>
+<h3 class="print-date" id="range"></h3>
+<section id="keySummary" aria-labelledby="keyTitle">
+ <div class="row"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button></div>
+ <div id="keyLines"></div><p id="speechStatus" class="hint screen" role="status" hidden></p>
+</section>
 <section id="attention" hidden aria-label="优先留意"></section>
 <div id="patterns"><div class="row week-header"><h3>七天血压 · 每 3 小时</h3><small id="weekRange"></small></div><div id="patternRows"></div><div id="weeklyPeaks"></div></div>
-<div class="row day-heading"><h2 id="reportTitle">当天记录</h2>
- <input class="screen" type="date" id="reportDate" aria-label="记录日期">
-</div>
-<h3 class="print-date" id="range"></h3>
-<h3 id="chartTitle">血压和用药时间</h3>
+<h2 id="chartTitle" class="care-block-title">当天血压</h2>
 <div id="chartReadout" aria-live="polite" hidden></div>
 <div id="chart"></div>
 <p id="chartLegend" class="hint home-legend"><b class="bp">● 高压</b><b class="low">■ 低压</b><b class="med">◆ 用药</b><span>mmHg</span></p>
 <details id="recordDetails" class="record-details">
-<summary>当天明细<small id="recordCount"></small></summary>
-<table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">血压 / 用药</th></tr></thead><tbody id="list"></tbody></table>
+<summary>血压明细 <small id="recordCount"></small></summary>
+<table id="dailyTable"><thead><tr><th scope="col">时间</th><th scope="col">高压 / 低压</th></tr></thead><tbody id="list"></tbody></table>
 </details>
+<section id="dayMed" class="care-block"><h2 class="care-block-title">当天用药</h2><div id="medRows"></div></section>
+<section id="dayGlucose" class="care-block">
+ <h2 class="care-block-title">血糖</h2>
+ <div id="glucoseToday"></div><div id="glucoseChart"></div>
+ <h3 class="section-subhead">近七天各时段平均</h3><div id="glucoseMeans"></div>
+</section>
 <details class="report-options screen"><summary>导出</summary>
 <div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
@@ -189,6 +230,8 @@ const beijing=(ms=Date.now())=>new Date(ms+28800000).toISOString().slice(0,16);
 const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
+let speechText='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 async function api(method='GET',body,query=''){
  const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
@@ -212,6 +255,7 @@ async function run(fn){
 function bind(id,fn){$(id).onclick=()=>run(fn)}
 function normalize(r){
  const c=r.content,t=beijing(Date.parse(r.created_at));
+ if(r.kind==='glucose')return {id:r.id,webEntry:c.source==='public_manual',...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:'glucose',value:c.value})};
  return {id:r.id,webEntry:c.source==='public_manual',...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
 }
 async function reload(){
@@ -249,26 +293,29 @@ async function reload(){
  $('voiceProvider').hidden=local||!vision;
  $('inbox').hidden=home&&photos.length===0;
  draw(start,until);
+ const weeklyGlucose=items.filter(row=>row.type==='glucose');
+ const glucoseOverview=renderGlucose(start,until,weeklyGlucose);
+ renderKeySummary(allWeeklyReadings,glucoseOverview);
  $('csv').disabled=false;
 }
 function edit(type,x={},source='',id=uid(),replace=false){
  form.reset();kind=type;attached=source;entryID=id;replaceEntry=replace;
  $('deleteEntry').hidden=!replace||Boolean(x.sample);
  voiceDraft=x.voice;
- const bp=type==='bp';
- $('heading').textContent=(source?'对照照片核实 · ':'')+(bp?'记血压':'记用药');
- for(const [key,hide] of [['pressure',!bp],['medicine',bp]]){
+ const headings={bp:'记血压',med:'记用药',glucose:'记血糖'};
+ $('heading').textContent=(source?'对照照片核实 · ':'')+headings[type];
+ for(const [key,hide] of [['pressure',type!=='bp'],['medicine',type!=='med'],['glucoseFields',type!=='glucose']]){
   $(key).hidden=hide;$(key).querySelectorAll('input,select').forEach(e=>e.disabled=hide);
  }
  const now=beijing();
- fields.time.closest('label').firstChild.textContent=bp?'测量时间':'服药时间';
+ fields.time.closest('label').firstChild.textContent=type==='med'?'服药时间':'测量时间';
  for(const f of form.querySelectorAll('[name]')){
   const v=x[f.name]??(!source&&f.name==='date'?now.slice(0,10):!source&&f.name==='time'?now.slice(11):'');
   f.value=String(v);
  }
  form.hidden=false;form.scrollIntoView({block:'start'});
 }
-bind('bp',()=>edit('bp'));bind('med',()=>edit('med'));
+bind('bp',()=>edit('bp'));bind('med',()=>edit('med'));bind('glucose',()=>edit('glucose'));
 bind('cancel',()=>form.hidden=true);
 bind('deleteEntry',async()=>{
  if(!replaceEntry||!confirm('删除这条记录？'))return;
@@ -364,9 +411,11 @@ async function remove(id,photo=false){if(local)await cache('delete',id);else awa
 bind('finish',async()=>{if(confirm('所有条目都核对好了吗？将永久删除这张照片及未保存的草稿，已保存记录保留。')){await remove(photo.id,true);closePhoto();await reload()}});
 
 function entryValues(x){
+ if(x.type==='glucose')return x.phase+'|'+Number(x.value);
  return x.type==='bp'?Number(x.sys)+'/'+Number(x.dia):[x.state||'已服',x.drug,x.dose].map(v=>String(v||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()).join('|');
 }
 function describe(x){
+ if(x.type==='glucose')return (glucosePhases[x.phase]||'血糖')+' '+Number(x.value).toFixed(1)+' mmol/L';
  return x.type==='bp'?((x.sys||'？')+' / '+(x.dia||'？')+(x.pulse?'　脉搏 '+x.pulse:'')):[x.state||'待确认',x.drug||'药名未填',x.dose].filter(Boolean).join(' ');
 }
 function maxReading(readings){
@@ -541,7 +590,7 @@ function drawChart(start,end,bloodPressure,medications){
  const x=row=>left+(right-left)*(instant(row)-start)/(end-start);
  const y=value=>bottom-(bottom-top)*(value-lo)/(hi-lo);
  const step=hi-lo>180?40:20;
- const parts=['<svg viewBox="0 0 360 228" tabindex="0" role="img" aria-label="当天血压和用药时间图。用左右方向键选读数。" font-size="12" fill="#69545d">'];
+ const parts=['<svg viewBox="0 0 360 228" tabindex="0" role="img" aria-label="当天血压和用药时间图。用左右方向键选读数。" font-size="14" fill="#69545d">'];
  for(let value=lo;value<=hi;value+=step){
   parts.push(`<text x="32" y="${y(value)+4}" text-anchor="end">${value}</text><path stroke="#eadde4" d="M${left} ${y(value)}H${right}"/>`);
  }
@@ -605,27 +654,168 @@ function drawChart(start,end,bloodPressure,medications){
  show(selected,true);
 }
 
+function recordLine(label,row,value){
+ const line=el('div','','metric-line'),content=el('div','');
+ const editable=!shared&&!row.legacy&&!row.sample;
+ const text=editable?el('button',value,'record-edit'):el('strong',value);
+ if(editable)text.onclick=()=>run(()=>edit(row.type,row,row.photo,row.id,true));
+ if(row.webEntry)content.append(text,el('small','网页录入'));
+ else content.append(text);
+ line.append(el('span',label),content);
+ return line;
+}
+
+function renderMedication(medications){
+ const list=$('medRows');
+ list.className='metric-rows';
+ list.replaceChildren();
+ if(!medications.length){list.append(el('p','当天没有用药记录。','hint'));return;}
+ for(const row of medications)list.append(recordLine(row.time,row,describe(row)));
+}
+
+function glucoseAverages(records){
+ return Object.entries(glucosePhases).map(([phase,label])=>{
+  const group=records.filter(row=>row.phase===phase);
+  const days=new Map();
+  for(const row of group){
+   if(!days.has(row.date))days.set(row.date,[]);
+   days.get(row.date).push(Number(row.value));
+  }
+  return {label,count:group.length,days:days.size,average:group.length?mean([...days.values()].map(mean)):null};
+ });
+}
+
+function drawGlucoseChart(start,end,records){
+ const target=$('glucoseChart');
+ target.replaceChildren();
+ if(!records.length)return;
+ const left=42,right=342,top=13,bottom=113;
+ const values=records.map(row=>Number(row.value));
+ const lo=Math.max(0,Math.floor(Math.min(...values)-1)),hi=Math.max(lo+2,Math.ceil(Math.max(...values)+1));
+ const x=row=>left+(right-left)*Math.max(0,Math.min(1,(instant(row)-start)/(end-start)));
+ const y=value=>bottom-(bottom-top)*(value-lo)/(hi-lo);
+ const svg=['<svg viewBox="0 0 360 141" role="img" aria-label="当天血糖趋势，单位毫摩尔每升" font-size="13" fill="#4c5656">'];
+ for(let i=0;i<=2;i++){
+  const value=lo+(hi-lo)*i/2,at=y(value);
+  svg.push('<text text-anchor="end" x="36" y="'+(at+4)+'">'+value+'</text><path stroke="#dedee1" d="M'+left+' '+at+'H'+right+'"/>');
+ }
+ for(const hour of [0,6,12,18,24]){
+  const at=left+(right-left)*hour/24;
+  svg.push('<text text-anchor="'+(hour===0?'start':hour===24?'end':'middle')+'" x="'+at+'" y="134">'+String(hour).padStart(2,'0')+':00</text>');
+ }
+ if(records.length>1)svg.push('<polyline fill="none" stroke="#387875" stroke-width="2.5" points="'+records.map(row=>x(row)+','+y(Number(row.value))).join(' ')+'"/>');
+ for(const row of records)svg.push('<circle cx="'+x(row)+'" cy="'+y(Number(row.value))+'" r="5" fill="#236663"><title>'+row.time+' '+Number(row.value).toFixed(1)+'</title></circle>');
+ svg.push('</svg>');
+ target.innerHTML=svg.join('');
+}
+
+function renderGlucose(start,end,week){
+ const known=week.filter(row=>Number.isFinite(Number(row.value))&&Number(row.value)>0);
+ const today=known.filter(row=>row.date===$('reportDate').value);
+ const list=$('glucoseToday');
+ list.className='metric-rows';
+ list.replaceChildren();
+ if(!today.length)list.append(el('p','当天没有血糖记录。','hint'));
+ for(const row of today){
+  list.append(recordLine(row.time+' '+(glucosePhases[row.phase]||'未标时段'),row,Number(row.value).toFixed(1)+' mmol/L'));
+ }
+ drawGlucoseChart(start,end,today);
+ const averages=glucoseAverages(known);
+ const means=$('glucoseMeans');
+ means.className='metric-rows';
+ means.replaceChildren();
+ for(const row of averages){
+  const line=el('div','','metric-line'),value=el('div','');
+  value.append(el('strong',row.count?row.average.toFixed(1)+' mmol/L':'暂无记录'));
+  if(row.count)value.append(el('small',row.days+' 天 · '+row.count+' 次'));
+  line.append(el('span',row.label),value);
+  means.append(line);
+ }
+ return {averages,today};
+}
+
+function renderKeySummary(weeklyBloodPressure,glucose){
+ const list=$('keyLines');
+ list.replaceChildren();
+ const spoken=[];
+ const todayBP=rows.filter(row=>row.type==='bp');
+ const peak=maxReading(todayBP);
+ const high=weeklyBloodPressure.filter(row=>Number(row.sys)>180||Number(row.dia)>120).at(-1);
+ function add(label,visual,audio=visual){
+  const line=el('p','');
+  line.append(el('strong',label+'　'),document.createTextNode(visual));
+  list.append(line);
+  spoken.push(label+'。'+audio);
+ }
+ if(high){
+  add('优先留意',readingLabel(high)+'。',high.date.slice(5).replace('-', '月')+'日'+high.time+'测到，高压'+high.sys+'，低压'+high.dia+'。');
+ }
+ if(peak)add('当天最高血压',peak.sys+' / '+peak.dia+' mmHg · '+peak.time,peak.time+'，高压'+peak.sys+'，低压'+peak.dia+'。');
+ const lead=$('patternRows').querySelector('.week-lead')?.textContent;
+ if(lead)add('七天血压',lead);
+ const last=glucose.today.at(-1);
+ if(last){
+  const label=glucosePhases[last.phase]||'未标时段';
+  add('当天最近血糖',Number(last.value).toFixed(1)+' mmol/L · '+label+' '+last.time,label+last.time+'，'+Number(last.value).toFixed(1)+'毫摩尔每升。');
+ }
+ const summaries=glucose.averages.filter(group=>group.count).map(group=>group.label+' '+group.average.toFixed(1));
+ if(summaries.length)add('七天血糖均值',summaries.join('，')+' mmol/L',summaries.join('，')+'，单位是毫摩尔每升。');
+ if(!spoken.length)add('暂无重点记录','添加记录后，这里会显示重点。');
+ speechText=spoken.join(' ');
+}
+
+function readKeySummary(){
+ const target=$('speechStatus'),button=$('readSummary');
+ const engine=window.speechSynthesis;
+ if(!engine||typeof SpeechSynthesisUtterance!=='function'){
+  target.hidden=false;target.textContent='这个浏览器暂时不能朗读。';return;
+ }
+ target.hidden=true;
+ if(button.getAttribute('aria-pressed')==='true'){
+  engine.cancel();
+  button.textContent='听重点';
+  button.setAttribute('aria-pressed','false');
+  return;
+ }
+ tellHome('mama:pauseMeditation');
+ const voice=new SpeechSynthesisUtterance(speechText);
+ voice.lang='zh-CN';voice.rate=0.88;
+ const chinese=engine.getVoices().find(option=>option.localService&&/^zh(?:-|_)/i.test(option.lang));
+ if(chinese)voice.voice=chinese;
+ const reset=()=>{button.textContent='听重点';button.setAttribute('aria-pressed','false');};
+ voice.onend=reset;
+ voice.onerror=event=>{
+  reset();
+  if(event.error==='canceled'||event.error==='interrupted')return;
+  target.hidden=false;target.textContent='暂时不能朗读，重点仍可在上面查看。';
+ };
+ button.textContent='停止朗读';button.setAttribute('aria-pressed','true');
+ engine.speak(voice);
+}
+$('readSummary').onclick=readKeySummary;
+window.addEventListener('pagehide',()=>{if($('readSummary').getAttribute('aria-pressed')==='true')window.speechSynthesis?.cancel();});
+
 function draw(start,end){
  $('range').textContent=beijing(start).slice(0,10);
  const readings=rows.filter(x=>x.type==='bp'),medications=rows.filter(x=>x.type==='med');
  $('drugs').replaceChildren(...[...new Set(medications.map(x=>x.drug).filter(Boolean))].map(v=>el('option',v)));
  drawChart(start,end,readings,medications);
+ renderMedication(medications);
  const list=$('list');
- $('recordCount').textContent=rows.length+' 条';
+ $('recordCount').textContent=readings.length+' 条';
  list.replaceChildren();
- if(!rows.length){
+ if(!readings.length){
   const row=el('tr',''),cell=el('td','—');
   cell.colSpan=2;row.append(cell);list.append(row);
  }
  const peak=maxReading(readings);
- for(const x of rows){
+ for(const x of readings){
   const row=el('tr',''),cell=el('td','');
-  const bp=x.type==='bp',label=bp?'血压':x.state==='未服'?'未服':'用药';
-  const text=bp?describe(x):[x.drug,x.dose].filter(Boolean).join(' ')||describe(x);
+  const text=describe(x);
   const editable=!shared&&!x.legacy&&!x.sample;
   const value=editable?el('button','','record-edit'):el('span','');
   if(editable)value.onclick=()=>run(()=>edit(x.type,x,x.photo,x.id,true));
-  value.append(el('span',label,bp?'kind':'kind kind-med'),document.createTextNode(text));
+  value.append(document.createTextNode(text));
   cell.append(value);
   if(x.webEntry)cell.append(el('small',' · 网页录入'));
   if(x===peak)cell.append(el('small',' 当天最高','peak-label'));
@@ -635,10 +825,10 @@ function draw(start,end){
  }
 }
 bind('csv',()=>{
- const lines=[['日期','时间（北京）','来源','高压 mmHg','低压 mmHg','脉搏 次/分','药名','用量','服药情况','当时情况','症状或反应','备注'],...rows.map(x=>[x.date,x.time,x.legacy?'旧记录时间':x.photo?'照片核对':x.voice?'语音核对':'手填',x.sys,x.dia,x.pulse,x.drug,x.dose,x.type==='med'?x.state:'',x.context,x.symptom,x.note])];
+ const lines=[['日期','时间（北京）','来源','高压 mmHg','低压 mmHg','脉搏 次/分','血糖 mmol/L','血糖时段','药名','用量','服药情况','当时情况','症状或反应','备注'],...rows.map(x=>[x.date,x.time,x.legacy?'旧记录时间':x.photo?'照片核对':x.voice?'语音核对':'手填',x.sys,x.dia,x.pulse,x.type==='glucose'?x.value:'',glucosePhases[x.phase],x.drug,x.dose,x.type==='med'?x.state:'',x.context,x.symptom,x.note])];
  const quote=v=>'"'+String(v??'').replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"';
  const a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
- a.download='血压用药-'+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ a.download='健康记录-'+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
 let wasRecordDetailsOpen=false;
 window.addEventListener('beforeprint',()=>{
