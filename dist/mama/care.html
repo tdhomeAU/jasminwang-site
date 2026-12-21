@@ -96,7 +96,7 @@ body.home #inbox{margin:12px 0 0}
 body.home svg{min-width:0}
 body.home .home-legend{font-size:12px;margin:3px 0}
 body.home #chart:has(svg){min-height:95px}
-@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button:not(.record-edit){display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
+@media print{body{background:white;font-size:11pt}main,section{margin:0;padding:0;border:0}main>*:not(#report),.screen,button:not(.record-edit,.average-trigger){display:none!important}svg{min-width:0}#chart{overflow:visible}.item{padding:6px 0}.item b{font-size:13pt}@page{margin:14mm}}
 #actions .entry-points button{font-size:20px;min-height:54px}
 #actions #glucose{background:#305f60;color:#fff}
 #keySummary{padding:12px;margin:12px 0;border:1px solid #efdce4;background:#fbf3f7}
@@ -133,6 +133,22 @@ body.home #report .row h2{font-size:20px}
 body.home #actions .entry-points{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-height:52px}
 #voiceProvider{margin:6px 0 0}
+.average-row{cursor:pointer}
+.average-trigger{display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;min-height:44px;padding:0;background:transparent;color:inherit;font:inherit;text-align:left}
+.average-trigger:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.average-trigger .average-number{font:inherit;font-weight:750}
+.average-arrow{display:inline-block;width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:0 2px 4px}
+.average-trigger[aria-expanded="true"] .average-arrow{transform:rotate(225deg);margin-top:5px}
+.week-table .average-detail-cell{padding:0}
+.average-readings{padding:8px 10px;margin:0 0 5px;background:#fff;border:1px solid #e7d4dd;border-radius:10px}
+.average-day{display:block;font-size:15px;font-weight:700;color:#715064;margin:4px 0}
+.average-readings ul{list-style:none;padding:0;margin:0 0 8px}
+.average-readings ul:last-child{margin-bottom:0}
+.average-reading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0;font-size:17px;border-top:1px solid #f1e7ec;font-variant-numeric:tabular-nums}
+.average-reading strong{font-size:18px}
+#glucoseMeans .average-trigger{color:#245b5b;font-size:19px}
+#glucoseMeans .average-trigger small{color:#482f39;font-weight:400}
+@media print{.average-arrow{display:none}.average-trigger{min-height:0;padding:0}}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -498,6 +514,44 @@ function mean(numbers){
  return numbers.reduce((sum,value)=>sum+value,0)/numbers.length;
 }
 
+function averageReadings(days,format){
+ const readings=el('div','','average-readings');
+ for(const [date,records] of days){
+  const label=el('time',Number(date.slice(5,7))+'月'+Number(date.slice(8))+'日','average-day');
+  label.dateTime=date;
+  const list=el('ul','');
+  for(const record of records){
+   const line=el('li','','average-reading'),time=el('time',record.time);
+   time.dateTime=date+'T'+record.time;
+   line.append(time,el('strong',format(record)));
+   list.append(line);
+  }
+  readings.append(label,list);
+ }
+ return readings;
+}
+
+function averageDisclosure(row,details,id,label,average){
+ const button=el('button','','average-trigger'),arrow=el('span','','average-arrow');
+ button.type='button';
+ button.setAttribute('aria-expanded','false');
+ button.setAttribute('aria-controls',id);
+ button.setAttribute('aria-label',label+'平均 '+average+'，查看测量明细');
+ arrow.setAttribute('aria-hidden','true');
+ button.append(el('span',average,'average-number'),arrow);
+ details.id=id;
+ details.hidden=true;
+ row.classList.add('average-row');
+ row.addEventListener('click',()=>{
+  details.hidden=!details.hidden;
+  button.setAttribute('aria-expanded',String(!details.hidden));
+  button.setAttribute('aria-label',label+'平均 '+average+'，'+(details.hidden?'查看':'收起')+'测量明细');
+ });
+ return button;
+}
+
+const pressureValue=row=>row.sys+' / '+row.dia;
+
 function renderWeeklyPatterns(readings,end){
  const target=$('patternRows');
  const start=new Date(Date.parse(end)-6*86400000).toISOString().slice(5,10);
@@ -553,6 +607,13 @@ function renderWeeklyPatterns(readings,end){
   label.append(el('small',group.hours));
   const average=group.count?`${Math.round(group.sys)} / ${Math.round(group.dia)}`:'—';
   const value=el('td',average);
+  if(group.count){
+   const detail=body.insertRow(),cell=detail.insertCell();
+   cell.colSpan=3;
+   cell.className='average-detail-cell';
+   cell.append(averageReadings(group.days,pressureValue));
+   value.replaceChildren(averageDisclosure(row,detail,'bp-average-'+group.startHour,group.label,average));
+  }
   if(group===highest)value.append(el('span','平均高压最高','ranking-note'));
   row.append(label,value,el('td',group.count?`${group.days.size}天 · ${group.count}次`:'无记录'));
  }
@@ -700,13 +761,14 @@ function renderMedication(medications){
 
 function glucoseAverages(records){
  return Object.entries(glucosePhases).map(([phase,label])=>{
-  const group=records.filter(row=>row.phase===phase);
   const days=new Map();
-  for(const row of group){
+  let count=0;
+  for(const row of records.filter(row=>row.phase===phase)){
    if(!days.has(row.date))days.set(row.date,[]);
-   days.get(row.date).push(Number(row.value));
+   days.get(row.date).push(row);
+   count++;
   }
-  return {label,count:group.length,days:days.size,average:group.length?mean([...days.values()].map(mean)):null};
+  return {phase,label,count,days,average:count?mean([...days.values()].map(day=>mean(day.map(row=>Number(row.value))))):null};
  });
 }
 
@@ -751,10 +813,13 @@ function renderGlucose(start,end,week){
  means.replaceChildren();
  for(const row of averages){
   const line=el('div','','metric-line'),value=el('div','');
-  value.append(el('strong',row.count?row.average.toFixed(1)+' mmol/L':'暂无记录'));
-  if(row.count)value.append(el('small',row.days+' 天 · '+row.count+' 次'));
   line.append(el('span',row.label),value);
   means.append(line);
+  if(!row.count){value.append(el('strong','暂无记录'));continue;}
+  const details=averageReadings(row.days,record=>Number(record.value).toFixed(1)+' mmol/L');
+  value.append(averageDisclosure(line,details,'glucose-average-'+row.phase,row.label,row.average.toFixed(1)+' mmol/L'),
+   el('small',row.days.size+' 天 · '+row.count+' 次'));
+  means.append(details);
  }
  return {averages,today};
 }
