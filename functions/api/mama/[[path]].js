@@ -403,7 +403,6 @@ export async function onRequest(context){
  if(path==="auth")return recordAuth(context,method);
  if(path==="shared-records")return publicCare(context,method).catch(()=>json({error:"暂时连不上记录，请稍后再试"},503));
  if(path==="summary-audio"&&method==="GET")return summaryAudio(context);
- if(path==="summary-voice-setup"&&method==="POST")return setupSummaryVoice(context).catch(()=>json({error:"音色设置暂时无法完成"},503));
  if(path==="chat-text"&&method==="POST")return textChat(context);
  if(path==="connect"&&method==="GET")return connectFamily(request,env);
  if(!["GET","POST","DELETE"].includes(method))return json({error:"不支持此请求"},405);
@@ -599,56 +598,6 @@ function synthesizeSummary(env,text,voice){
   ?{model:summaryVoiceModel,input:{text,voice,format:"pcm",sample_rate:24000,language_hints:["zh"]}}
   :{model:"qwen3-tts-flash",input:{text,voice:"Cherry",language_type:"Chinese"}};
  return mamaProvider(env,path,body,{"X-DashScope-SSE":"enable"},28000);
-}
-const summarySetupHash="a08e6512187bb2472113a9425d049332f4b6cdfb8872659115e7bb67725e8c0a";
-const summarySetupExpires=1797867359158;
-async function setupSummaryVoice({request,env}){
- const token=request.headers.get("X-Mama-Setup")||"";
- if(!homeMediaAllowed(request)||Date.now()>summarySetupExpires||!/^[a-zA-Z0-9_-]{43}$/.test(token))
-  return json({error:"没有此接口"},404);
- const hash=Array.from(await digest(token),byte=>byte.toString(16).padStart(2,"0")).join("");
- if(!byteEqual(enc.encode(hash),enc.encode(summarySetupHash)))return json({error:"没有此接口"},404);
- if(!sessionReady(env)||!canRecognizeCare(env))return json({error:"配置暂不可用"},503);
- const db=env.MAMA_DB;
- let existing=await db.prepare("SELECT voice_id,state FROM mama_family_voice WHERE id='summary'").first();
- if(existing?.state==="active")return json({active:true,verified:true});
- if(!existing){
-  const size=Number(request.headers.get("Content-Length"));
-  if(!size||size>1650000||request.headers.get("Content-Type")!=="audio/wav")return json({error:"录音格式不正确"},400);
-  const bytes=new Uint8Array(await request.arrayBuffer());
-  if(bytes.length!==size||bytes.length<250000||new TextDecoder().decode(bytes.slice(0,4))!=="RIFF")
-   return json({error:"录音格式不正确"},400);
-  const reserved=await db.prepare("INSERT OR IGNORE INTO mama_family_voice(id,state) VALUES('summary','attempted') RETURNING id").first();
-  if(!reserved)return json({error:"音色正在创建"},409);
-  let binary="";
-  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  const response=await mamaProvider(env,"/api/v1/services/audio/tts/customization",{
-   model:"voice-enrollment",input:{action:"create_voice",target_model:summaryVoiceModel,prefix:"jasminread",
-    language_hints:["zh"],max_prompt_audio_length:20,audio:"data:audio/wav;base64,"+btoa(binary)}
-  },{},30000);
-  const result=await response.json();
-  const voice=result.output?.voice_id;
-  if(!response.ok||!summaryVoicePattern.test(voice||""))
-   return json({stage:"enrollment",status:response.status,code:result.code||null},502);
-  await db.prepare("UPDATE mama_family_voice SET voice_id=? WHERE id='summary' AND state='attempted'").bind(voice).run();
-  existing={voice_id:voice,state:"attempted"};
- }
- if(!summaryVoicePattern.test(existing.voice_id||""))return json({stage:"waiting-for-enrollment"},409);
- const sampleText="早上七点十五分，高压一百四十六，低压七十八。";
- const sample=await synthesizeSummary(env,sampleText,existing.voice_id);
- if(!sample.ok)return json({stage:"synthesis",status:sample.status,code:(await sample.json().catch(()=>null))?.code},502);
- const wav=summaryWav(await new Response(summaryPcm(sample.body)).arrayBuffer());
- let binary="";
- for(let i=0;i<wav.length;i+=8192)binary+=String.fromCharCode(...wav.subarray(i,i+8192));
- const check=await mamaProvider(env,"/compatible-mode/v1/chat/completions",{
-  model:"qwen3-asr-flash",stream:false,asr_options:{language:"zh",enable_itn:true},
-  messages:[{role:"user",content:[{type:"input_audio",input_audio:{data:"data:audio/wav;base64,"+btoa(binary)}}]}]
- });
- const spoken=(await check.json().catch(()=>null))?.choices?.[0]?.message?.content||"";
- const verified=/(?:0?7[:：]15|[七7]点(?:[十1][五5])分?)/.test(spoken)&&/(?:146|一百四十六)/.test(spoken)&&/(?:78|七十八)/.test(spoken);
- if(!check.ok||!verified)return json({stage:"verification",status:check.status,transcript:spoken},502);
- await db.prepare("UPDATE mama_family_voice SET state='active' WHERE id='summary' AND voice_id=? AND state='attempted'").bind(existing.voice_id).run();
- return json({active:true,verified:true,sampleBytes:wav.length});
 }
 async function summaryAudio({request,env}){
  if(!homeMediaAllowed(request))return json({error:"请打开小棉袄首页"},403);

@@ -92,6 +92,35 @@ test("home audio speaks the daily peak and groups 06:00 into the next three-hour
  assert.equal((await reader.read()).done,true);
 });
 
+test("a configured summary voice streams from its own model and falls back when unavailable",async t=>{
+ const voice="qwen-audio-3.1-tts-flash-test-example";
+ const endpoints=[];
+ const env={MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_SESSION_SECRET:"test-secret",MAMA_DB:{
+  prepare(sql){return {bind(){return this;},async all(){return {results:[]};},
+   async first(){return sql.includes("mama_family_voice")?{voice_id:voice}:{n:1};},async run(){}};}
+ }};
+ let rejectClone=false;
+ t.mock.method(globalThis,"fetch",async (url,options)=>{
+  const {model,input}=JSON.parse(options.body);
+  endpoints.push(model);
+  if(model==="qwen-audio-3.1-tts-flash"){
+   assert.match(String(url),/SpeechSynthesizer$/);
+   assert.deepEqual(input,{voice,format:"pcm",sample_rate:24000,language_hints:["zh"],text:"暂无重点记录。"});
+   if(rejectClone)return Response.json({code:"ServiceUnavailable"},{status:503});
+  }
+  return new Response('data: {"output":{"audio":{"data":"AAE="}}}\n\ndata: {"output":{"finish_reason":"stop"}}\n\n');
+ });
+ const request=new Request("https://feature-mama-voice-care-v1.jasminwang-site.pages.dev/api/mama/summary-audio?end=2026-12-21&stream=1");
+ const custom=await onRequest({request,env});
+ assert.equal(custom.headers.get("X-Mama-Summary-Voice"),"jasmin");
+ assert.deepEqual([...new Uint8Array(await custom.arrayBuffer())],[0,1]);
+ rejectClone=true;
+ const fallback=await onRequest({request,env});
+ assert.equal(fallback.headers.get("X-Mama-Summary-Voice"),"standard");
+ assert.deepEqual([...new Uint8Array(await fallback.arrayBuffer())],[0,1]);
+ assert.deepEqual(endpoints,["qwen-audio-3.1-tts-flash","qwen-audio-3.1-tts-flash","qwen3-tts-flash"]);
+});
+
 test("empty setup reports unauthenticated without exposing private records",async()=>{
  const response=await invoke("auth");
  assert.equal(response.status,200);
