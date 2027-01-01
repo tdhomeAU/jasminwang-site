@@ -47,6 +47,40 @@ export function buildReview(items,end,split=shift(end,-6)){
   amAbove:differences.filter(n=>n>0).length,
   highEvenings:days.filter(d=>d.evening?.sys>=150&&d.date>=week)};
 }
+// Use the same date windows and statistics for the visible and spoken report.
+export const reviewSplit=end=>shift(end,end==='2027-01-01'?-8:-6);
+const spokenDate=d=>Number(d.slice(5,7))+'月'+Number(d.slice(8))+'日';
+const spokenTime=t=>Number(t.slice(0,2))+'点'+(Number(t.slice(3))?Number(t.slice(3))+'分':'');
+const spokenBP=r=>'高压'+Math.round(r.sys)+'，低压'+Math.round(r.dia);
+export function reviewNarration(r,partial=false){
+ const {end,slots,recent,peak,matched,gap,amAbove,highEvenings,low,meds,days}=r;
+ const parts=['爸妈，我来读一下截至'+spokenDate(end)+'的血压评估报告。'];
+ if(partial)parts.push('前一周暂时没有读取成功，这次只看最近七天。');
+ if(!days.some(d=>d.rs.length))return parts.join('')+'这段时间没有准确的血压测量记录，请补充记录后再听。';
+ if(recent.count){
+  parts.push('最近七天，记录了'+recent.days+'天，平均'+spokenBP(recent.value)+'。最高的一次在'+spokenDate(peak.date)+spokenTime(peak.time)+'，'+spokenBP(peak)+'。');
+  if(matched>=2)parts.push('清晨和中午都有测量的'+matched+'天里，'+amAbove+'天清晨更高。清晨平均'+(gap===0?'和中午相近':'比中午'+(gap>0?'高':'低')+Math.abs(gap))+'。');
+  else parts.push('清晨与中午的配对记录还不够，暂时看不出规律。');
+  const ev=slots[5].recent;
+  if(ev.days)parts.push('晚上平均'+spokenBP(ev.value)+'，'+(highEvenings.length?highEvenings.length+'天测到高压150或更高。':'没有测到高压150或更高。'));
+  else parts.push('这周缺少晚间测量。');
+ }else parts.push('最近七天没有有效血压记录，只有较早的记录。');
+ if(!partial){
+  const night=slots[0],ev=slots[5];
+  if(night.earlier.days&&night.later.days)
+   parts.push('凌晨三点左右，前后两段各测了'+night.earlier.days+'天和'+night.later.days+'天，平均高压分别是'+Math.round(night.earlier.value.sys)+'和'+Math.round(night.later.value.sys)+'。');
+  else parts.push('凌晨三点左右的对照记录不全。');
+  if(ev.earlier.days&&ev.later.days)parts.push('晚间测到的最高高压，前段是'+highest(ev.earlier.rows).sys+'，后段是'+highest(ev.later.rows).sys+'。');
+  parts.push('想看具体数字，请看报告里的相同时段血压对比。');
+ }
+ if(low.length)parts.push('还要留意低压。有'+low.length+'次低于60，最低是'+Math.min(...low.map(x=>x.dia))+'。如果头晕或站起不舒服，请告诉主管医生。');
+ if(meds.length){
+  const late=days.filter(d=>d.doses.some(x=>x.time>='12:00')).length;
+  parts.push('沙库用药记录里，有'+late+'天记了午后或晚间服药。想核对每天吃药和血压高点，请点开逐日对照。');
+ }else parts.push('目前没有可核对的沙库已服记录。');
+ parts.push('以上只是记录里的变化，不能确认换药或加量的效果。复诊时，请和医生讨论二十四小时动态血压、个人血压目标，核对药量和时间。'+(meds.length?'也问问是否需要复查肾功能和血钾。':'')+'药量和服药时间请按医嘱，不要自己调整。');
+ return parts.join('');
+}
 function node(tag,text,cls){
  const e=document.createElement(tag);
  if(text!==undefined)e.textContent=text;

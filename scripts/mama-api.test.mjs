@@ -342,3 +342,38 @@ test("unrecognized API route remains private",async()=>{
  const response=await invoke("export");
  assert.equal(response.status,401);
 });
+
+
+test("review narration synthesizes only structured report records from the matching date windows",async t=>{
+ const queries=[];
+ const rows=[
+  {type:"bp",date:"2026-12-10",time:"03:00",sys:"150",dia:"78"},
+  {type:"bp",date:"2026-12-21",time:"03:00",sys:"140",dia:"70"},
+  {type:"med",date:"2026-12-21",time:"17:00",drug:"沙库",dose:"UNVERIFIED_DOSE",state:"已服"}
+ ].map(entry=>({kind:entry.type==="bp"?"vitals":"medication_taken",created_at:entry.date+"T00:00:00.000Z",content:JSON.stringify({entry,text:"PRIVATE_NOTE"})}));
+ const env={MAMA_QWEN_API_KEY:"test-key",MAMA_QWEN_WORKSPACE_ID:"ws-test123",MAMA_SESSION_SECRET:"test-secret",MAMA_DB:{
+  prepare(sql){let args=[];return {
+   bind(...values){args=values;return this;},
+   async all(){queries.push(args);return {results:rows.filter(r=>r.created_at>=args[0]&&r.created_at<args[1])};},
+   async first(){return {n:1};},async run(){}
+  };}
+ }};
+ const texts=[];
+ t.mock.method(globalThis,"fetch",async (_,options)=>{
+  const {input}=JSON.parse(options.body);texts.push(input.text);
+  assert.doesNotMatch(input.text,/UNVERIFIED_DOSE|PRIVATE_NOTE/);
+  return new Response('data: {"output":{"audio":{"data":"AAE="}}}\n\ndata: {"output":{"finish_reason":"stop"}}\n\n');
+ });
+ const endpoint="https://feature-mama-voice-care-v1.jasminwang-site.pages.dev/api/mama/summary-audio?kind=review&end=2026-12-21";
+ const full=await onRequest({request:new Request(endpoint+"&stream=1"),env});
+ assert.equal(full.status,200);assert.deepEqual([...new Uint8Array(await full.arrayBuffer())],[0,1]);
+ assert.equal(queries[0][0],"2026-12-07T16:00:00.000Z");
+ assert.match(texts[0],/平均高压分别是150和140/);
+ assert.match(texts[0],/逐日对照/);
+ const partial=await onRequest({request:new Request(endpoint+"&partial=1"),env});
+ assert.equal(partial.status,200);assert.equal(partial.headers.get("Content-Type"),"audio/wav");
+ assert.equal(queries[1][0],"2026-12-14T16:00:00.000Z");
+ assert.match(texts[1],/只看最近七天/);assert.doesNotMatch(texts[1],/平均高压分别/);
+ const foreign=await onRequest({request:new Request(endpoint,{headers:{"Sec-Fetch-Site":"cross-site"}}),env});
+ assert.equal(foreign.status,403);
+});

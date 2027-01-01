@@ -189,6 +189,10 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 #openReview[aria-expanded=true]{background:#792545;color:white}
 #report.reviewing>:not(#keySummary):not(#attention):not(#undoNotice):not(.day-heading),#report.reviewing #keyLines{display:none!important}
 #reviewPane{margin:12px 0 0;padding:14px;border:1px solid #ead8e0;border-radius:15px;background:#fff;line-height:1.62;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#reviewNarration{margin:0 0 14px;display:grid;gap:5px}
+#reviewNarration[hidden]{display:none}
+#reviewRead{width:100%;min-height:62px;font-size:24px;font-weight:750}
+#reviewSpeechStatus{font-size:17px;line-height:1.45;margin:0;text-align:center}
 #reviewPane h3{margin:0;font-size:23px;line-height:1.4}
 #reviewPane h4{margin:0 0 8px;font-size:19px;color:#7d2c4b}
 #reviewPane p{margin:6px 0}
@@ -297,6 +301,10 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 <section id="keySummary" aria-labelledby="keyTitle">
  <div class="rv-head"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button><button type="button" id="openReview" class="screen" aria-expanded="false" aria-controls="reviewPane">评估报告</button></div>
  <div id="reviewPane" hidden role="region" aria-label="血压与用药评估报告">
+  <div id="reviewNarration" class="screen" hidden>
+   <button id="reviewRead" class="primary" type="button" aria-pressed="false">朗读报告</button>
+   <p id="reviewSpeechStatus" role="status" hidden></p>
+  </div>
   <div id="reviewContent" aria-live="polite"></div>
   <div class="rv-options screen">
    <button id="reviewRecall" type="button" hidden>回看 2027年1月1日</button>
@@ -383,7 +391,15 @@ const instant=x=>Date.parse(x.date+'T'+x.time+':00+08:00');
 const msg=s=>$('msg').textContent=s;
 const el=(tag,text,cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
-let speechText='',summaryDate='',summaryTimer,summarySession=null,summaryBuffers=null,useSummaryFile=false;
+let speechText='',summaryDate='',summaryTimer,summarySession=null,summaryBuffers=null,summaryBufferUrl='',useSummaryFile=false;
+let summaryActive=null,summaryGeneration=0,localUtterance=null,reviewSpokenText='',reviewAudioUrl='';
+function resetReviewNarration(){
+ if(summaryActive==='review')stopSummaryAudio();
+ reviewSpokenText=reviewAudioUrl='';
+ $('reviewNarration').hidden=true;
+ summaryStatus('','review');
+ summaryBuffers=null;summaryBufferUrl='';
+}
 let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 let editingRecord=null,historyTools=null,latestCareItems=[];
@@ -391,6 +407,7 @@ const deletedRecords=[];
 let reviewVersion=0;
 const firstReview='2027-01-01';
 function closeReview(){
+ resetReviewNarration();
  reviewVersion++;
  $('reviewPane').hidden=true;
  $('report').classList.remove('reviewing');
@@ -402,6 +419,8 @@ function closeReview(){
  $('keySummary').scrollIntoView({block:'start'});
 }
 async function showReview(end){
+ if(summaryActive)stopSummaryAudio();
+ resetReviewNarration();
  const request=++reviewVersion,rev=version,root=$('reviewContent');
  $('reviewPane').hidden=false;
  $('report').classList.add('reviewing');
@@ -412,7 +431,7 @@ async function showReview(end){
  $('reviewPrint').hidden=true;
  root.textContent='正在整理血压和用药记录…';
  try{
-  const {buildReview,renderReview,shift}=await import('./pressure-review.js?v=20270101a');
+  const {buildReview,renderReview,reviewNarration,reviewSplit,shift}=await import('./pressure-review.js?v=20270102b');
   if(request!==reviewVersion||rev!==version)return;
   const earlierEnd=shift(end,-7);
   let combined=latestCareItems.slice(),partial=false;
@@ -427,9 +446,13 @@ async function showReview(end){
   }
   if(request!==reviewVersion||rev!==version)return;
   // Reproduce the initial family review's date windows without embedding records.
-  const split=end===firstReview?shift(end,-8):shift(end,-6);
+  const split=reviewSplit(end);
   const model=buildReview(combined,end,split);
   renderReview(root,model,partial);
+  reviewSpokenText=reviewNarration(model,partial);
+  reviewAudioUrl='/api/mama/summary-audio?kind=review&end='+encodeURIComponent(end)+(partial?'&partial=1':'');
+  $('reviewNarration').hidden=false;
+  $('reviewRead').disabled=false;
   $('reviewPrint').hidden=!model.days.some(d=>d.rs.length);
   if(partial){
    const retry=el('button','重试读取前一周','screen');
@@ -484,6 +507,7 @@ function normalize(r){
 async function reload(){
  $('report').querySelector('#csv').disabled=true;
  if(!$('reviewPane').hidden){
+  resetReviewNarration();
   $('reviewContent').textContent='正在更新记录…';
   $('reviewPrint').hidden=true;
  }
@@ -1220,9 +1244,9 @@ function renderKeySummary(weeklyBloodPressure,glucose,end,highlights){
   }
  if(!spoken.length)add('暂无重点记录','添加记录后，这里会显示重点。');
  const next=spoken.join(' ');
- if(shared&&(next!==speechText||end!==summaryDate)){
-  stopSummaryAudio();
-  summaryBuffers=null;
+ if(next!==speechText||end!==summaryDate){
+  if(summaryActive==='key')stopSummaryAudio();
+  summaryBuffers=null;summaryBufferUrl='';
   $('summaryAudio').removeAttribute('src');
   $('summaryAudio').load();
  }
@@ -1230,13 +1254,21 @@ function renderKeySummary(weeklyBloodPressure,glucose,end,highlights){
  summaryDate=end;
 }
 
-function summaryStatus(text=''){
- const status=$('speechStatus');
+const narrationControls=kind=>kind==='review'
+ ?{button:$('reviewRead'),status:$('reviewSpeechStatus'),label:'朗读报告'}
+ :{button:$('readSummary'),status:$('speechStatus'),label:'听重点'};
+function summaryStatus(text='',kind=summaryActive||'key'){
+ const {status}=narrationControls(kind);
  status.textContent=text;
  status.hidden=!text;
 }
+function narrationRetry(kind=summaryActive||'key'){
+ return '暂时播不了，请点「'+narrationControls(kind).label+'」再试。';
+}
 function stopSummaryAudio(message=''){
  clearTimeout(summaryTimer);
+ const kind=summaryActive;
+ summaryActive=null;summaryGeneration++;
  const session=summarySession;
  summarySession=null;
  if(session){
@@ -1244,12 +1276,19 @@ function stopSummaryAudio(message=''){
   clearTimeout(session.endTimer);
   session.context.close().catch(()=>{});
  }
- const audio=$('summaryAudio'),button=$('readSummary');
+ if(localUtterance){
+  localUtterance=null;
+  window.speechSynthesis?.cancel();
+ }
+ const audio=$('summaryAudio');
  audio.pause();
  if(audio.readyState)audio.currentTime=0;
- button.textContent='听重点';
- button.setAttribute('aria-pressed','false');
- summaryStatus(message);
+ if(kind){
+  const {button,label}=narrationControls(kind);
+  button.textContent=label;
+  button.setAttribute('aria-pressed','false');
+  summaryStatus(message,kind);
+ }
 }
 async function playSummaryStream(url,Context){
  const context=new Context(),controller=new AbortController();
@@ -1260,7 +1299,7 @@ async function playSummaryStream(url,Context){
   const source=context.createBufferSource();
   source.buffer=sound;
   source.connect(context.destination);
-  if(!next){clearTimeout(summaryTimer);summaryStatus();}
+  if(!next){clearTimeout(summaryTimer);summaryStatus('正在朗读…');}
   if(!next||next<context.currentTime+0.015)next=context.currentTime+0.12;
   source.start(next);
   next+=sound.duration;
@@ -1268,7 +1307,7 @@ async function playSummaryStream(url,Context){
  try{
   await context.resume();
   if(summarySession!==session)return;
-  if(summaryBuffers){
+  if(summaryBuffers&&summaryBufferUrl===url){
    for(const sound of summaryBuffers)queue(sound);
   }else{
    const response=await fetch(url+'&stream=1',{signal:controller.signal});
@@ -1297,7 +1336,7 @@ async function playSummaryStream(url,Context){
     completed.push(sound);
    }
    if(!next||tail!==null)throw Error('Incomplete summary audio');
-   summaryBuffers=completed;
+   summaryBuffers=completed;summaryBufferUrl=url;
   }
   session.endTimer=setTimeout(()=>{
    if(summarySession===session)stopSummaryAudio();
@@ -1305,82 +1344,78 @@ async function playSummaryStream(url,Context){
  }catch{
   if(summarySession!==session)return;
   useSummaryFile=true;
-  stopSummaryAudio('暂时播不了，点「听重点」再试。');
+  stopSummaryAudio(narrationRetry());
  }
 }
 if(shared){
  const audio=$('summaryAudio');
- audio.onplaying=()=>{clearTimeout(summaryTimer);summaryStatus();};
- audio.onended=()=>stopSummaryAudio();
+ audio.onplaying=()=>{if(summaryActive){clearTimeout(summaryTimer);summaryStatus('正在朗读…');}};
+ audio.onended=()=>{if(summaryActive)stopSummaryAudio();};
  audio.onerror=()=>{
-  if($('readSummary').getAttribute('aria-pressed')==='true')stopSummaryAudio('暂时播不了，点「听重点」再试。');
+  if(summaryActive&&!summarySession)stopSummaryAudio(narrationRetry());
  };
 }
-function readKeySummary(){
- const target=$('speechStatus'),button=$('readSummary');
+function startNarration(kind,text,url){
+ if(summaryActive===kind){stopSummaryAudio();return;}
+ if(!text||!url)return;
+ if(summaryActive)stopSummaryAudio();
+ const {button}=narrationControls(kind);
+ tellHome('mama:pauseMeditation');
+ summaryActive=kind;
+ const generation=++summaryGeneration;
+ button.setAttribute('aria-pressed','true');
+ button.textContent='停止朗读';
+ summaryStatus('正在准备朗读…');
  if(shared){
-  if(button.getAttribute('aria-pressed')==='true'){
-   stopSummaryAudio();
-   return;
-  }
-  if(!summaryDate)return;
-  tellHome('mama:pauseMeditation');
   const audio=$('summaryAudio');
-  const url='/api/mama/summary-audio?end='+encodeURIComponent(summaryDate);
-  button.setAttribute('aria-pressed','true');
-  button.textContent='停止朗读';
-  summaryStatus('正在准备朗读…');
-  summaryTimer=setTimeout(()=>{
-   useSummaryFile=true;
-   stopSummaryAudio('暂时播不了，点「听重点」再试。');
-   audio.removeAttribute('src');
-   audio.load();
-  },24000);
   const Context=window.AudioContext||window.webkitAudioContext;
-  if(Context&&window.ReadableStream&&!useSummaryFile){
+  const stream=Context&&window.ReadableStream&&!useSummaryFile;
+  summaryTimer=setTimeout(()=>{
+   if(summaryGeneration!==generation)return;
+   useSummaryFile=true;
+   stopSummaryAudio(narrationRetry());
+   audio.removeAttribute('src');audio.load();
+  },kind==='review'?(stream?45000:95000):24000);
+  if(stream){
    playSummaryStream(url,Context).catch(()=>{
+    if(summaryGeneration!==generation)return;
     useSummaryFile=true;
-    stopSummaryAudio('暂时播不了，点「听重点」再试。');
+    stopSummaryAudio(narrationRetry());
    });
    return;
   }
-  if(!audio.hasAttribute('src')||audio.error)audio.src=url;
+  if(audio.getAttribute('src')!==url||audio.error)audio.src=url;
   audio.play().catch(error=>{
-   if(error.name!=='AbortError'&&button.getAttribute('aria-pressed')==='true')stopSummaryAudio('暂时播不了，点「听重点」再试。');
+   if(error.name!=='AbortError'&&summaryGeneration===generation)stopSummaryAudio(narrationRetry());
   });
   return;
  }
  const engine=window.speechSynthesis;
  if(!engine||typeof SpeechSynthesisUtterance!=='function'){
-  target.hidden=false;target.textContent='这个浏览器暂时不能朗读。';return;
+  stopSummaryAudio('这个浏览器暂时不能朗读。');return;
  }
- target.hidden=true;
- if(button.getAttribute('aria-pressed')==='true'){
-  engine.cancel();
-  button.textContent='听重点';
-  button.setAttribute('aria-pressed','false');
-  return;
- }
- tellHome('mama:pauseMeditation');
- const voice=new SpeechSynthesisUtterance(speechText);
- voice.lang='zh-CN';voice.rate=0.88;
+ // Short sentences keep browser speech reliable for long reports.
+ const sentences=text.match(/[^。！？]+[。！？]*/g)||[text];
  const chinese=engine.getVoices().find(option=>option.localService&&/^zh(?:-|_)/i.test(option.lang));
- if(chinese)voice.voice=chinese;
- const reset=()=>{button.textContent='听重点';button.setAttribute('aria-pressed','false');};
- voice.onend=reset;
- voice.onerror=event=>{
-  reset();
-  if(event.error==='canceled'||event.error==='interrupted')return;
-  target.hidden=false;target.textContent='暂时不能朗读，重点仍可在上面查看。';
+ const speakNext=()=>{
+  if(summaryGeneration!==generation)return;
+  if(!sentences.length){localUtterance=null;stopSummaryAudio();return;}
+  const voice=new SpeechSynthesisUtterance(sentences.shift());
+  localUtterance=voice;voice.lang='zh-CN';voice.rate=0.88;
+  if(chinese)voice.voice=chinese;
+  voice.onstart=()=>{if(summaryGeneration===generation)summaryStatus('正在朗读…');};
+  voice.onend=speakNext;
+  voice.onerror=event=>{
+   if(summaryGeneration!==generation)return;
+   stopSummaryAudio(event.error==='canceled'||event.error==='interrupted'?'':'暂时不能朗读，请再试一次。');
+  };
+  engine.speak(voice);
  };
- button.textContent='停止朗读';button.setAttribute('aria-pressed','true');
- engine.speak(voice);
+ speakNext();
 }
-$('readSummary').onclick=readKeySummary;
-window.addEventListener('pagehide',()=>{
- if(shared)stopSummaryAudio();
- else if($('readSummary').getAttribute('aria-pressed')==='true')window.speechSynthesis?.cancel();
-});
+$('readSummary').onclick=()=>{if(summaryDate)startNarration('key',speechText,'/api/mama/summary-audio?end='+encodeURIComponent(summaryDate));};
+$('reviewRead').onclick=()=>startNarration('review',reviewSpokenText,reviewAudioUrl);
+window.addEventListener('pagehide',()=>stopSummaryAudio());
 
 function draw(start,end){
  $('range').textContent=beijing(start).slice(0,10);

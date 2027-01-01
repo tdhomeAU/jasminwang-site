@@ -2,6 +2,7 @@
 // consent, and storage-location/privacy review are complete.
 import { transcribeCareVoice } from "../../../src/mama-voice-note.js";
 import { buildMamaHighlights, createMamaSummary } from "../../../src/mama-summary.js";
+import { buildReview, reviewNarration, reviewSplit } from "../../../dist/mama/pressure-review.js";
 import { MAX_IMPORT_ROWS, normalizeImport, planImport, bulkExisting } from "../../../src/mama-bulk-import.js";
 const JSON_HEADERS = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{...JSON_HEADERS,...headers}});
@@ -539,7 +540,7 @@ async function mamaProvider(env,path,body,headers={},timeout=13000){
   body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)
  });
 }
-function summaryPcm(body){
+function summaryPcm(body,maxBytes=4*1024*1024){
  let pending="",byteLength=0,finished=false;
  function readLine(line,outputStream){
   if(!line.startsWith("data:"))return;
@@ -550,7 +551,7 @@ function summaryPcm(body){
   if(!output?.audio?.data)return;
   const chunk=atob(output.audio.data);
   byteLength+=chunk.length;
-  if(byteLength>4*1024*1024)throw Error("Summary audio too large");
+  if(byteLength>maxBytes)throw Error("Summary audio too large");
   outputStream.enqueue(Uint8Array.from(chunk,char=>char.charCodeAt(0)));
  }
  return body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream({
@@ -594,12 +595,12 @@ async function loadSummaryVoice(env){
   return summaryVoicePattern.test(row?.voice_id||"")?row.voice_id:null;
  }catch{return null;}
 }
-function synthesizeSummary(env,text,voice){
+function synthesizeSummary(env,text,voice,timeout=28000){
  const path=voice?"/api/v1/services/audio/tts/SpeechSynthesizer":"/api/v1/services/aigc/multimodal-generation/generation";
  const body=voice
   ?{model:summaryVoiceModel,input:{text,voice,format:"pcm",sample_rate:24000,language_hints:["zh"]}}
   :{model:"qwen3-tts-flash",input:{text,voice:"Cherry",language_type:"Chinese"}};
- return mamaProvider(env,path,body,{"X-DashScope-SSE":"enable"},28000);
+ return mamaProvider(env,path,body,{"X-DashScope-SSE":"enable"},timeout);
 }
 async function summaryAudio({request,env}){
  if(!homeMediaAllowed(request))return json({error:"请打开小棉袄首页"},403);
@@ -607,22 +608,24 @@ async function summaryAudio({request,env}){
  const params=new URL(request.url).searchParams,end=params.get("end");
  if(!/^\d{4}-\d{2}-\d{2}$/.test(end||""))return json({error:"日期不正确"},400);
  try{
-  const rows=await readCareRows(env.MAMA_DB,end,7);
+  const review=params.get("kind")==="review",partial=review&&params.get("partial")==="1";
+  const rows=await readCareRows(env.MAMA_DB,end,review&&!partial?14:7);
   if(!rows)return json({error:"日期不正确"},400);
   if(!await takePublicCareWriteSlot(env.MAMA_DB,request,env.MAMA_SESSION_SECRET,"summary-audio",16,100))
    return json({error:"请稍后再听"},429);
-  const text=createMamaSummary(rows,end);
+  const text=review?reviewNarration(buildReview(rows.flatMap(row=>row.content.entry?[row.content.entry]:[]),end,reviewSplit(end)),partial):createMamaSummary(rows,end);
+  const timeout=review?85000:28000;
   let voice=await loadSummaryVoice(env);
-  let response=await synthesizeSummary(env,text,voice);
+  let response=await synthesizeSummary(env,text,voice,timeout);
   if(!response.ok&&voice){
    voice=null;
-   response=await synthesizeSummary(env,text,null);
+   response=await synthesizeSummary(env,text,null,timeout);
   }
   if(!response.ok){
    console.error("Mama summary synthesis failed with status",response.status);
    return json({error:"暂时不能播放"},502);
   }
-  const pcm=summaryPcm(response.body);
+  const pcm=summaryPcm(response.body,review?8*1024*1024:4*1024*1024);
   const headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","X-Mama-Summary-Voice":voice?"jasmin":"standard"};
   if(params.get("stream")==="1")return new Response(pcm,{headers:{"Content-Type":"application/octet-stream",
    ...headers}});

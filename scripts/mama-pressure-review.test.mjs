@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildReview,shift,renderReview} from '../dist/mama/pressure-review.js';
+import {buildReview,shift,renderReview,reviewNarration,reviewSplit} from '../dist/mama/pressure-review.js';
 
 const end='2022-01-02';
 const bp=(offset,time,sys,dia=70)=>({type:'bp',date:shift(end,-offset),time,sys:String(sys),dia:String(dia)});
@@ -26,7 +26,7 @@ test('missing, legacy, unrelated and unconfirmed medication entries are never co
 test('report loads in the main care view, empty and partially available reports render without stale claims',()=>{
  const html=readFileSync(new URL('../dist/mama/care.html',import.meta.url),'utf8');
  new Function(html.split('<script>')[1].split('</script>')[0]);
- for(const id of ['openReview','readSummary','reviewPane','reviewContent','reviewRecall','reviewPrint','reviewClose'])assert.equal(html.split('id="'+id+'"').length,2);
+ for(const id of ['openReview','readSummary','reviewPane','reviewContent','reviewRecall','reviewPrint','reviewClose','reviewRead','reviewSpeechStatus'])assert.equal(html.split('id="'+id+'"').length,2);
  class El{
   constructor(){this.children=[]} append(...children){this.children.push(...children)} replaceChildren(){this.children=[]}
   plain(){return (this.textContent||'')+this.children.map(x=>typeof x==='string'?x:x.plain()).join('')}
@@ -40,4 +40,23 @@ test('report loads in the main care view, empty and partially available reports 
   assert.match(target.plain(),/暂时未能读取/);assert.doesNotMatch(target.plain(),/110\/55|前段/);
   renderReview(target,buildReview([],end));assert.match(target.plain(),/没有带准确测量时间/);assert.doesNotMatch(target.plain(),/123\/70/);
  }finally{delete globalThis.document}
+});
+
+test('narration uses the same model, dates and sections as the visual report, with cautious comparison',()=>{
+ const rows=[bp(12,'03:00',152),bp(10,'20:00',167),bp(5,'03:00',143),bp(4,'05:00',155),bp(4,'13:00',120,58),bp(0,'05:30',150),bp(0,'12:00',130),bp(0,'20:00',147),{...dose(0,'16:00'),dose:'DO_NOT_READ',note:'PRIVATE_NOTE'}];
+ const m=buildReview(rows,end,reviewSplit(end));
+ const text=reviewNarration(m);
+ assert.match(text,/1月2日/);
+ assert.match(text,/清晨平均比中午高28/);
+ assert.match(text,/平均高压分别是152和143/);
+ assert.match(text,/晚间测到的最高高压，前段是167，后段是147/);
+ assert.match(text,/低于60，最低是58/);
+ assert.match(text,/逐日对照/);
+ assert.match(text,/不能确认换药或加量的效果/);
+ assert.doesNotMatch(text,/DO_NOT_READ|PRIVATE_NOTE/);
+ assert.equal(reviewSplit('2027-01-01'),'2026-12-24');
+ const partial=reviewNarration(buildReview(rows.filter(r=>r.date>=m.week),end),true);
+ assert.match(partial,/只看最近七天/);
+ assert.doesNotMatch(partial,/前后两段|前段是|相同时段血压对比/);
+ assert.match(reviewNarration(buildReview([],end)),/没有准确的血压测量记录/);
 });
