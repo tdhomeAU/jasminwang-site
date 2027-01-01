@@ -181,6 +181,53 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 .med-compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .med-compare-grid>div{border-radius:8px;background:#f9f2f5;padding:8px;min-width:0}.med-compare-grid small{display:block;color:#745769}
 #medCompareDrug{width:100%;min-height:44px;font-size:16px;margin:5px 0}
+/* Keep the report in the same document so it also works in the home iframe. */
+#keySummary .rv-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#keyTitle{flex:1 0 auto}
+.rv-head button{width:auto;min-height:48px;font-size:17px;padding:8px 11px}
+#openReview{color:#792545;background:#fff;border:1px solid #c990a6}
+#openReview[aria-expanded=true]{background:#792545;color:white}
+#report.reviewing>:not(#keySummary):not(#attention):not(#undoNotice):not(.day-heading),#report.reviewing #keyLines{display:none!important}
+#reviewPane{margin:12px 0 0;padding:14px;border:1px solid #ead8e0;border-radius:15px;background:#fff;line-height:1.62;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#reviewPane h3{margin:0;font-size:23px;line-height:1.4}
+#reviewPane h4{margin:0 0 8px;font-size:19px;color:#7d2c4b}
+#reviewPane p{margin:6px 0}
+#reviewPane small,.rv-note{display:block;color:#705862;font-size:14px;font-weight:400}
+.rv-note{line-height:1.55}
+.rv-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+.rv-metrics>div{border-radius:12px;padding:10px;background:#f9edf2;color:#793050}
+.rv-metrics>div:first-child{background:#eaf5f3;color:#165e5b}
+.rv-metrics b{display:block;font-size:clamp(20px,6vw,28px);line-height:1.5}
+.rv-metrics span{font-size:15px}
+.rv-section{border-top:1px solid #efdee6;padding:14px 0 0;margin:14px 0}
+#reviewPane table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:17px;text-align:center}
+#reviewPane td,#reviewPane th{border-bottom:1px solid #eadde3;padding:8px 1px}
+#reviewPane th:first-child{text-align:left}
+#reviewPane thead{background:#fcf3f7;font-size:14px}
+#reviewPane td{font-weight:650}
+#reviewPane td small,#reviewPane th small{font-size:12px}
+#reviewPane ul{padding-left:1.3em;margin:6px 0}
+#reviewPane li{margin:6px 0}
+#reviewPane summary{padding:10px 0;min-height:46px;font-weight:650}
+.rv-caution{background:#fff6e9;color:#754418;padding:10px;border-radius:10px}
+.rv-day{border-top:1px solid #f3e1e9;padding:10px 0;font-size:16px}
+.rv-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rv-options button{width:auto;flex:1 1 auto;min-height:46px;padding:7px 10px}
+@media(max-width:430px){
+ #keySummary{padding:10px}
+ #reviewPane{margin:10px -6px 0;padding:11px}
+ #keySummary .rv-head{gap:5px}
+ #keySummary .rv-head button{padding:7px 9px;font-size:16px}
+ #reviewPane table{font-size:16px}
+ #reviewPane thead{font-size:13px}
+}
+@media(max-width:350px){#keyTitle{flex-basis:100%}.rv-head button{flex:auto}}
+@media print{
+ #report.reviewing .day-heading,#report.reviewing .rv-head,#reviewPane summary{display:none!important}
+ #report.reviewing #keySummary,#reviewPane{background:white;border:0;margin:0;padding:0}
+ #reviewPane h4{break-after:avoid}
+ #reviewPane tr,.rv-day,.rv-metrics{break-inside:avoid}
+}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -248,7 +295,15 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 <div id="undoNotice" class="screen" hidden><span role="status" id="undoMessage"></span><button type="button" id="undoDelete">撤销删除</button></div>
 <h3 class="print-date" id="range"></h3>
 <section id="keySummary" aria-labelledby="keyTitle">
- <div class="row"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button></div>
+ <div class="rv-head"><h2 id="keyTitle">重点分析</h2><button id="readSummary" class="primary screen" type="button">听重点</button><button type="button" id="openReview" class="screen" aria-expanded="false" aria-controls="reviewPane">评估报告</button></div>
+ <div id="reviewPane" hidden role="region" aria-label="血压与用药评估报告">
+  <div id="reviewContent" aria-live="polite"></div>
+  <div class="rv-options screen">
+   <button id="reviewRecall" type="button" hidden>回看 2027年1月1日</button>
+   <button id="reviewPrint" type="button" hidden>打印 / 存 PDF</button>
+   <button id="reviewClose" type="button">返回重点分析</button>
+  </div>
+ </div>
  <div id="keyLines"></div><p id="speechStatus" class="hint screen" role="status" hidden></p>
  <audio id="summaryAudio" preload="none" playsinline hidden></audio>
 </section>
@@ -333,6 +388,70 @@ let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
 let editingRecord=null,historyTools=null,latestCareItems=[];
 const deletedRecords=[];
+let reviewVersion=0;
+const firstReview='2027-01-01';
+function closeReview(){
+ reviewVersion++;
+ $('reviewPane').hidden=true;
+ $('report').classList.remove('reviewing');
+ $('keySummary').after($('attention'));
+ $('openReview').setAttribute('aria-expanded','false');
+ $('openReview').textContent='评估报告';
+ $('reviewContent').replaceChildren();
+ $('openReview').focus({preventScroll:true});
+ $('keySummary').scrollIntoView({block:'start'});
+}
+async function showReview(end){
+ const request=++reviewVersion,rev=version,root=$('reviewContent');
+ $('reviewPane').hidden=false;
+ $('report').classList.add('reviewing');
+ $('reviewPane').before($('attention'));
+ $('openReview').textContent='收起报告';
+ $('openReview').setAttribute('aria-expanded','true');
+ $('reviewRecall').hidden=local||end<=firstReview;
+ $('reviewPrint').hidden=true;
+ root.textContent='正在整理血压和用药记录…';
+ try{
+  const {buildReview,renderReview,shift}=await import('./pressure-review.js?v=20270101a');
+  if(request!==reviewVersion||rev!==version)return;
+  const earlierEnd=shift(end,-7);
+  let combined=latestCareItems.slice(),partial=false;
+  if(local){
+   combined=await cache('getAll');
+   if(demo)combined.push(...demoRecords());
+  }else{
+   try{
+    const previous=await api('GET',null,'?days=7&end='+earlierEnd);
+    combined=previous.records.map(normalize).concat(combined);
+   }catch{partial=true}
+  }
+  if(request!==reviewVersion||rev!==version)return;
+  // Reproduce the initial family review's date windows without embedding records.
+  const split=end===firstReview?shift(end,-8):shift(end,-6);
+  const model=buildReview(combined,end,split);
+  renderReview(root,model,partial);
+  $('reviewPrint').hidden=!model.days.some(d=>d.rs.length);
+  if(partial){
+   const retry=el('button','重试读取前一周','screen');
+   retry.onclick=()=>showReview(end);root.append(retry);
+  }
+ }catch{
+  if(request!==reviewVersion||rev!==version)return;
+  root.textContent='暂时无法生成报告，请收起后重试。';
+ }
+}
+$('openReview').onclick=()=>{
+ if(!$('reviewPane').hidden)return closeReview();
+ if(!pressureEnd||pressureEnd!==$('reportDate').value){msg('日期尚未加载，请重新选择记录日期。');return}
+ showReview(pressureEnd);
+ $('keySummary').scrollIntoView({block:'start'});
+};
+$('reviewClose').onclick=closeReview;
+$('reviewRecall').onclick=()=>run(async()=>{
+ $('reportDate').value=firstReview;await reload();
+ $('keySummary').scrollIntoView({block:'start'});
+});
+$('reviewPrint').onclick=()=>window.print();
 async function api(method='GET',body,query=''){
  const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
  const res=await fetch(endpoint+query,{method,credentials:shared?'omit':'same-origin',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body),cache:'no-store'});
@@ -349,7 +468,10 @@ function cache(op,value){
 async function run(fn){
  if(busy)return;
  busy=true;msg('');document.querySelectorAll('button').forEach(b=>b.disabled=true);
- try{await fn()}catch(e){msg(e.message||'操作未完成，请重试')}
+ try{await fn()}catch(e){
+  if(!$('reviewPane').hidden&&$('reviewContent').textContent==='正在更新记录…')closeReview();
+  msg(e.message||'操作未完成，请重试')
+ }
  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 function bind(id,fn){$(id).onclick=()=>run(fn)}
@@ -361,6 +483,10 @@ function normalize(r){
 }
 async function reload(){
  $('report').querySelector('#csv').disabled=true;
+ if(!$('reviewPane').hidden){
+  $('reviewContent').textContent='正在更新记录…';
+  $('reviewPrint').hidden=true;
+ }
  const rev=++version,end=$('reportDate').value||beijing().slice(0,10);
  const start=Date.parse(end+'T00:00:00+08:00'),until=start+86400000;
  let photos,items,highlights;
@@ -403,6 +529,7 @@ async function reload(){
  const glucoseOverview=renderGlucose(start,until,weeklyGlucose);
  renderKeySummary(allWeeklyReadings,glucoseOverview,end,highlights);
  $('csv').disabled=false;
+ if(!$('reviewPane').hidden)showReview(end);
 }
 function edit(type,x={},source='',id=uid(),replace=false){
  form.reset();kind=type;attached=source;entryID=id;replaceEntry=replace;
@@ -1288,12 +1415,18 @@ bind('csv',()=>{
  const a=el('a','');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  a.download='健康记录-'+$('reportDate').value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 });
-let wasRecordDetailsOpen=false;
+let wasRecordDetailsOpen=false,reviewFolds=[];
 window.addEventListener('beforeprint',()=>{
+ reviewFolds=[...document.querySelectorAll('#reviewPane details:not([open])')];
+ for(const fold of reviewFolds)fold.open=true;
  wasRecordDetailsOpen=$('recordDetails').open;
  $('recordDetails').open=true;
 });
-window.addEventListener('afterprint',()=>{$('recordDetails').open=wasRecordDetailsOpen;});
+window.addEventListener('afterprint',()=>{
+ for(const fold of reviewFolds)fold.open=false;
+ reviewFolds=[];
+ $('recordDetails').open=wasRecordDetailsOpen;
+});
 $('print').onclick=()=>window.print();
 bind('refresh',reload);
 $('reportDate').value=$('reportDate').max=beijing().slice(0,10);
