@@ -2,6 +2,7 @@
 // consent, and storage-location/privacy review are complete.
 import { transcribeCareVoice } from "../../../src/mama-voice-note.js";
 import { buildMamaHighlights, createMamaSummary } from "../../../src/mama-summary.js";
+import { MAX_IMPORT_ROWS, normalizeImport, planImport, bulkExisting } from "../../../src/mama-bulk-import.js";
 const JSON_HEADERS = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 const json=(body,status=200,headers={})=>new Response(JSON.stringify(body),{status,headers:{...JSON_HEADERS,...headers}});
 const enc=new TextEncoder();
@@ -408,6 +409,7 @@ export async function onRequest(context){
  if(!["GET","POST","DELETE"].includes(method))return json({error:"不支持此请求"},405);
  const role=await identity(request,env);
  if(!role)return json({error:"请先进入家庭聊天"},401);
+ if(path==="import")return bulkCare(context,method,role).catch(()=>json({error:"批量导入未完成，请重新预览核对"},503));
  if(path==="care")return care(context,method,role).catch(()=>json({error:"读写未完成，请刷新核对后重试"},503));
  if(path==="records")return recordRecords(context,method,role);
  if(path==="archive")return recordChatArchive(context,method,role);
@@ -475,7 +477,7 @@ async function publicCareRecord(row,secret){
   :null;
  // Only the structured readings and their versioned edit token are public.
  const content=fields?{entry:fields}:row.kind==="glucose"?{value}:{systolic,diastolic};
- if(source==="public_manual")content.source="public_manual";
+ if(source==="public_manual"||source==="bulk_import")content.source=source;
  const change=canChangeCareRow(row)?await careChangeToken(row,secret):undefined;
  return {kind:row.kind,created_at:row.created_at,content,change};
 }
@@ -809,6 +811,64 @@ async function care({request,env},method,role){
  return result?json(result):bad();
 }
 
+// Bulk writes require the existing signed member session, even on the shared homepage.
+async function bulkCare({request,env},method,role){
+ const url=new URL(request.url);
+ if(role!=="member"||url.hostname!==familyPreviewHost||url.protocol!=="https:"||!sessionReady(env))return json({error:"批量导入需要家庭成员登录"},403);
+ if(method!=="POST")return json({error:"请求方式不支持"},405);
+ if(request.headers.get("Origin")!==url.origin)return json({error:"请求来源不允许"},403);
+ const bad=()=>json({error:"请核对导入内容，每批最多 100 条"},400);
+ if(Number(request.headers.get("Content-Length"))>80000)return bad();
+ const body=await getBody(request,80000).catch(()=>null);
+ if(!body||!["preview","commit"].includes(body.action)||!Array.isArray(body.entries)||!body.entries.length||body.entries.length>MAX_IMPORT_ROWS)return bad();
+ if(body.action==="commit"&&body.confirmed!==true)return bad();
+ const db=env.MAMA_DB;
+ const normalized=body.entries.map(x=>normalizeImport(x)).filter(Boolean);
+ let existing=[];
+ // Read only dates represented in the import, not the entire database.
+ const dates=[...new Set(normalized.map(x=>x.date))].sort();
+ if(dates.length){
+  const from=new Date(Date.parse(dates[0]+"T00:00:00+08:00")).toISOString();
+  const until=new Date(Date.parse(dates.at(-1)+"T00:00:00+08:00")+86400000).toISOString();
+  const query=await db.prepare(`SELECT kind,content,created_at FROM mama_health_records
+    WHERE created_at>=? AND created_at<? AND kind IN ('vitals','medication_taken','medication_missed','glucose')
+      AND json_extract(content,'$.deletedAt') IS NULL`).bind(from,until).all();
+  const days=new Set(dates);
+  existing=query.results.map(row=>bulkExisting({...row,content:JSON.parse(row.content)})).filter(row=>row&&days.has(row.date));
+ }
+ const plan=planImport(body.entries,existing);
+ if(body.action==="preview")return json({plan});
+ const candidates=plan.filter(x=>x.status==="ready");
+ const ready=candidates.slice(0,40);
+ for(const row of candidates.slice(40)){row.status="pending";row.reason="请下一批确认导入";}
+ if(!ready.length)return json({saved:0,plan});
+ // Separate bounded member-only quota: does not remove the public single-record limit.
+ if(!await takePublicCareWriteSlot(db,request,env.MAMA_SESSION_SECRET,"member-bulk",4,12))
+  return json({error:"批量导入次数已达上限，请稍后再试"},429);
+ const statements=ready.map(({entry})=>{
+  const stamp=careTimestamp(entry);
+  const kind=entry.type==="bp"?"vitals":entry.type==="med"?"medication_taken":"glucose";
+  const text=entry.type==="bp"?"血压 "+entry.sys+"/"+entry.dia:entry.type==="med"?[entry.state,entry.drug,entry.dose].join(" "):"血糖 "+entry.value+" mmol/L";
+  const payload=validateRecord({kind,text,confirmed:true,systolic:entry.sys,diastolic:entry.dia,value:entry.value});
+  Object.assign(payload,{care:true,careKey:careKey(entry),entry,source:"bulk_import"});
+  // Atomic D1 batch. A concurrent same-time record of the same measurement or drug is skipped, not overwritten.
+  const med=entry.type==="med"?entry.drug.trim().normalize("NFKC").replace(/\s+/g,"").toLowerCase():"";
+  return db.prepare(`INSERT OR IGNORE INTO mama_health_records(id,kind,content,created_at)
+    SELECT ?,?,?,? WHERE NOT EXISTS (
+      SELECT 1 FROM mama_health_records
+      WHERE created_at=? AND kind=? AND json_extract(content,'$.deletedAt') IS NULL
+      AND (json_extract(content,'$.careKey')=? OR ?='vitals' OR (?='glucose' AND json_extract(content,'$.entry.phase')=?)
+       OR (?='medication_taken' AND LOWER(REPLACE(COALESCE(json_extract(content,'$.entry.drug'),''),' ',''))=?))
+    )`).bind("care-"+crypto.randomUUID(),kind,JSON.stringify(payload),stamp,stamp,kind,careKey(entry),kind,kind,entry.phase||"",kind,med);
+ });
+ const results=await db.batch(statements);
+ ready.forEach((row,i)=>{
+  row.status=results[i]?.meta?.changes===1?"saved":"conflict";
+  row.reason=row.status==="saved"?"已保存":"保存时发现已有记录，未覆盖";
+ });
+ return json({saved:ready.filter(x=>x.status==="saved").length,plan});
+}
+
 const careEntryCommon=["type","date","time"];
 const careEntryFields={bp:["sys","dia"],med:["drug","dose","state"],glucose:["value","phase"]};
 function validPublicEntry(entry){
@@ -865,3 +925,4 @@ async function saveCareEntry(db,id,x,replace=false,source="",snapshot=null){
   )`).bind(id,kind,JSON.stringify(payload),stamp,stamp,kind,key).run();
  return {ok:true,duplicate:!saved.meta.changes};
 }
+

@@ -169,6 +169,18 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 .record-actions button,#undoDelete{min-height:44px;padding:5px 10px;font-size:16px}
 .record-actions .remove-record{background:#fff;border:1px solid #e9cdd5;color:#8d304e}
 #undoNotice{display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:10px;background:#f8edf2;padding:6px 10px;margin:8px 0;scroll-margin-top:12px}
+/* Historical import and medication comparison keep the existing large-text family layout. */
+#historyImport textarea{min-height:105px;width:100%;font:inherit;padding:10px;box-sizing:border-box;border:1px solid #dfbfcc;border-radius:10px}
+#historyImport input[type=file]{width:100%;margin:8px 0}#historyImport input[type=password]{width:100%}
+.history-row{border:1px solid #e6cbd6;border-radius:12px;padding:10px;margin:9px 0}
+.history-row summary{font-size:16px;line-height:1.5;cursor:pointer}
+.history-status{display:inline-block;margin-left:8px;color:#7b2f4a;font-size:14px}
+.history-check{display:flex;align-items:center;gap:8px;padding:8px 0}.history-check input{width:22px;min-height:22px}
+#historyRows{max-height:460px;overflow:auto;padding:2px}.history-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.med-compare-row{border-bottom:1px solid #eadbe1;padding:12px 0}
+.med-compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.med-compare-grid>div{border-radius:8px;background:#f9f2f5;padding:8px;min-width:0}.med-compare-grid small{display:block;color:#745769}
+#medCompareDrug{width:100%;min-height:44px;font-size:16px;margin:5px 0}
 </style>
 <main>
 <header><a href="./" id="back">小棉袄首页</a><span>北京时间</span></header>
@@ -181,6 +193,7 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
  <button id="bp">记血压</button><button id="med">记用药</button><button id="glucose">记血糖</button>
 </div>
 <div class="record-tools"><button id="pick" type="button">拍照录入</button><button id="voiceRecord" type="button" aria-pressed="false">语音录入</button></div>
+<button id="historyOpen" type="button" class="screen" hidden style="margin-top:8px;width:100%">历史数据批量导入</button>
 <input hidden type="file" accept="image/*" id="file">
 <p id="voiceProvider" class="fine" hidden>语音由阿里云转写</p>
 <button id="retryVoiceUpload" hidden>重试</button>
@@ -191,11 +204,24 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
 <p class="hint" id="explain"></p>
 <button id="send" class="primary">上传照片</button>
 <div id="tools" hidden>
-<p id="count" class="hint"></p><div id="drafts"></div>
+<p id="count" class="hint"></p><div id="drafts"></div><button id="historyFromPhoto" type="button" hidden>批量核对并导入此照片</button>
 <div class="grid"><button id="extraBP">补血压</button><button id="extraMed">补用药</button><button id="extraGlucose">补血糖</button></div>
 <button id="finish" style="margin-top:10px">核对结束，删除照片和草稿</button>
 </div>
 <button id="close" style="margin-top:8px">收起</button>
+</section>
+<section id="historyImport" hidden aria-labelledby="historyTitle">
+<h2 id="historyTitle">历史数据批量导入</h2>
+<p id="historyNotice" role="status" class="hint"></p>
+<div id="historyAuth" hidden><label>家庭口令<input id="historyPassword" type="password" autocomplete="current-password"></label><button id="historyLogin" type="button">家庭成员登录</button></div>
+<div id="historyBody" hidden>
+<label>选择历史数据文件（JSON / CSV，最多100条）<input id="historyFile" type="file" accept=".json,.csv,application/json,text/csv"></label>
+<label>或粘贴 JSON / CSV<textarea id="historyText" placeholder="日期、时间、血压或药名和剂量"></textarea></label>
+<button id="historyParse" type="button">读取粘贴内容</button>
+<div id="historyRows"></div>
+<div class="history-controls"><button id="historyPreview" type="button">预览与查重</button><button id="historyCommit" class="primary" type="button" disabled>确认保存</button></div>
+<p class="hint">最多每次保存40条；不确定、重复或冲突的记录不会自动写入。</p>
+</div><button id="historyClose" type="button">关闭</button>
 </section>
 <form id="entry" hidden>
 <h2 id="heading"></h2>
@@ -261,6 +287,11 @@ body.home #actions .entry-points button{white-space:nowrap;font-size:18px;min-he
  <div id="glucoseToday"></div><div id="glucoseChart"></div>
  <h3 class="section-subhead">近七天各时段平均</h3><div id="glucoseMeans"></div>
 </section>
+<section id="medCompare" hidden aria-labelledby="medCompareTitle">
+<h2 id="medCompareTitle">服药前后血压对照</h2><label>重点药物<select id="medCompareDrug" aria-label="重点药物"></select></label>
+<p id="medCompareSummary" class="hint"></p><div id="medCompareList"></div>
+<p class="fine">显示服药前后6小时内最接近的读数及实际间隔。仅描述记录，不能证明药效或建议改变药量；请交医生结合症状、其他药物和医嘱判断。</p>
+</section>
 <details class="report-options screen"><summary>导出</summary>
 <div class="grid"><button id="print">打印 / 存 PDF</button><button id="csv">导出 CSV</button></div>
 </details>
@@ -300,7 +331,7 @@ const glucosePhases={wake:'早上醒来',before:'餐前',after:'餐后'};
 let speechText='',summaryDate='',summaryTimer,summarySession=null,summaryBuffers=null,useSummaryFile=false;
 let pressureViewDays=1,pressureWeek=[],pressureEnd='';
 let db,vision=false,photo=null,rows=[],kind,entryID,voiceDraft,replaceEntry=false,attached='',busy=false,version=0;
-let editingRecord=null;
+let editingRecord=null,historyTools=null,latestCareItems=[];
 const deletedRecords=[];
 async function api(method='GET',body,query=''){
  const endpoint=shared?'/api/mama/shared-records':'/api/mama/care';
@@ -324,7 +355,7 @@ async function run(fn){
 function bind(id,fn){$(id).onclick=()=>run(fn)}
 function normalize(r){
  const c=r.content,t=beijing(Date.parse(r.created_at));
- const meta={id:r.id,change:r.change,webEntry:c.source==='public_manual'};
+ const meta={id:r.id,change:r.change,webEntry:c.source==='public_manual'||c.source==='bulk_import'};
  if(r.kind==='glucose')return {...meta,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:'glucose',value:c.value})};
  return {...meta,...(c.entry||{legacy:true,date:t.slice(0,10),time:t.slice(11),type:r.kind==='vitals'?'bp':'med',sys:c.systolic,dia:c.diastolic,pulse:c.pulse,state:r.kind==='medication_taken'?'已服':'未服',note:c.text})};
 }
@@ -346,6 +377,7 @@ async function reload(){
   highlights=data.highlights;
  }
  items.sort((a,b)=>instant(a)-instant(b));
+ latestCareItems=items;if(historyTools)historyTools.renderMedicationTimeline(items);
  const allWeeklyReadings=items.filter(x=>x.type==='bp');
  const weekly=allWeeklyReadings.filter(x=>!x.legacy);
  pressureWeek=weekly;
@@ -481,6 +513,7 @@ function showPhoto(p,saved){
 $('preview').onclick=()=>$('preview').classList.toggle('zoom');
 function buttons(){
  const drafts=photo.drafts||[];$('drafts').replaceChildren();
+ $('historyFromPhoto').hidden=!historyTools||!drafts.length;
  $('count').textContent=drafts.length?'识别出 '+drafts.length+' 条草稿，请对照原图逐条确认，注意遗漏。':'可对照原图逐条填写，保存后再补下一条。';
  drafts.forEach((x,i)=>{
   const label=[x.date,x.time,describe(x)].filter(Boolean).join(' ');
@@ -1278,6 +1311,13 @@ run(async()=>{
  });
  await reload();
  if(!local){
+  try{
+   const history=await import('./bulk-import.js?v=20270101');
+   historyTools={...history.setupHistory({reload,reportDate:$('reportDate'),closeOther:()=>{form.hidden=true;}}),renderMedicationTimeline:history.renderMedicationTimeline};
+   $('historyOpen').hidden=false;
+   $('historyFromPhoto').onclick=()=>historyTools.openPhoto(photo?.drafts||[]);
+   history.renderMedicationTimeline(latestCareItems);
+  }catch(e){console.warn('Historical import not available');}
   const {setUpCareRecorder}=await import('./care-recorder.js?v=voice-values');
   setUpCareRecorder($('voiceRecord'),{
    onAudio:uploadVoice,onStatus:msg,onError:msg,
@@ -1314,3 +1354,4 @@ function demoRecords(){
  return result.filter(x=>x.date+'T'+x.time<=now);
 }
 </script></html>
+
