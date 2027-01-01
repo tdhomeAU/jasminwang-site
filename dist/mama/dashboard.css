@@ -1,0 +1,65 @@
+.hero {
+  display: grid;
+  grid-template-columns: clamp(96px, 31vw, 190px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 4vw, 28px);
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid #f4d5df;
+  border-radius: 26px;
+  background: radial-gradient(ellipse at left top, #fbdce6, transparent 74%), #fff9f6;
+}
+
+.portrait {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 4px solid #fffdfb;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px #84405b24;
+}
+
+.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 28%; }
+.hero h1 { margin: 0; color: #763952; font: 700 clamp(23px, 5.6vw, 41px)/1.24 "Songti SC", SimSun, serif; }
+.hero p { margin: 7px 0 10px; color: #644754; font-size: clamp(15px, 3.8vw, 19px); line-height: 1.5; }
+.today-date { display: block; color: #6e4054; font-size: clamp(15px, 3.8vw, 19px); }
+.today-date strong { margin-left: 4px; }
+#todayEnglish { display: block; margin-top: 3px; color: #775463; font-size: 13px; }
+#dailyTitle { margin: 0 0 10px; }
+#dailyPanel { padding: clamp(12px, 4vw, 22px); }
+.task-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.task-list .task { display: grid; align-content: center; gap: 4px; min-height: 67px; padding: 6px 2px; border: 1px solid #f1d7e0; background: #fff8fa; color: #693a4d; }
+.task span:last-child { font-size: 13px; font-weight: 500; line-height: 1.2; }
+.task .task-title { font-size: clamp(17px, 4.7vw, 22px); font-weight: 730; }
+.task-list .task[aria-selected="true"] { background: #a44468; color: white; border-color: #a44468; }
+.tally { margin: 14px 0 7px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.tally strong { font-size: clamp(27px, 7vw, 38px); color: #7a3754; }
+.tally span { color: #785664; }
+#waterProgress { display: block; width: 100%; height: 12px; accent-color: #ac5278; }
+.entry-form label { font-size: 17px; }
+.entry-form select { width: 100%; border: 1px solid #bda1ac; border-radius: 12px; min-height: 48px; padding: 8px; background: white; color: #563943; font: inherit; font-size: 16px; }
+.entry-form select:focus-visible, .trend-date select:focus-visible { outline: 3px solid #d17796; outline-offset: 3px; }
+.entry-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.entry-form .primary { background: #9e4166; padding-inline: 12px; }
+.entry-form textarea { display: block; margin-bottom: 12px; }
+.entry-status { color: #65535c; font-size: 15px; margin: 8px 0 0; line-height: 1.55; }
+.entry-status:empty { display: none; }
+.trend-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 12px; flex-wrap: wrap; }
+.trend-heading h2 { margin: 0; }
+.trend-date { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-size: 14px; margin: 0; }
+.trend-date select { font: inherit; min-height: 44px; border: 1px solid #ebd4dc; border-radius: 10px; padding: 4px 7px; background: #fff8fa; color: #633e4e; }
+.feeling-form { margin: 13px 0; }
+.trend-grid { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.trend-card { min-width: 0; padding: 12px; border: 1px solid #efdce2; border-radius: 16px; background: #fffafa; }
+.trend-card h3 { margin: 0; color: #623b4d; }
+.trend-card p { margin: 4px 0 8px; color: #644855; font-size: 16px; }
+.trend-card canvas { display: block; width: 100%; height: 155px; }
+.trend-switch { display: flex; gap: 8px; margin-top: 16px; }
+.trend-switch button { flex: 1; padding: 10px; border: 1px solid #d9afbe; }
+.trend-switch button[aria-pressed="true"] { background: #9e4166; color: white; }
+#trendPeriod { margin-bottom: 0; font-size: 15px; }
+#medicationForm, #feelingForm { background: #fff6f8; border-radius: 15px; padding: 10px 14px 14px; }
+#medicationForm label:first-child, #feelingForm label:first-child { margin-top: 0; }
+#privateArea summary { font-size: 18px; font-weight: 650; cursor: pointer; }
+#retryMeditationCheckIn { margin-top: 10px; }
+@media (max-width: 410px) {
+  .trend-grid { grid-template-columns: minmax(0, 1fr); }
+}
